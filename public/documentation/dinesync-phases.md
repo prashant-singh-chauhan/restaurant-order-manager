@@ -334,10 +334,12 @@ single domain table exists. This phase de-risks the environment, nothing more.
 
 ## Phase 1 — Tenancy, Identity & Auth
 
-**Status:** 🟡 In progress — **Slice 1 done** (schema: plans/restaurants/outlets + users extension;
-`HasPublicUuid` + `BelongsToRestaurant`/`RestaurantScope`; models, factories, seeders; tenancy &
-UUID isolation tests green, 15 passed). **Slice 2** (auth, policies, `EnsureActiveRestaurant`) and
-**Slice 3** (login/PIN/staff-shell/onboarding UI) remain. Branch: `phase-1-tenancy`.
+**Status:** 🟡 In progress — **Slices 1–2 done.** Slice 1: schema (plans/restaurants/outlets + users
+extension), `HasPublicUuid` + `BelongsToRestaurant`/`RestaurantScope`, models/factories/seeders.
+Slice 2: `RestaurantPolicy`/`OutletPolicy`/`UserPolicy` (registered in `AppServiceProvider`),
+`EnsureActiveRestaurant` kill-switch middleware, and the `pin-login` rate limiter. **25 tests green.**
+**Slice 3 remains:** login card, PIN pad (wires the throttle), staff shell, onboarding wizard.
+Branch: `phase-1-tenancy`.
 
 **Objective:** A restaurant, its outlets, and its staff exist, with role-based auth and airtight
 tenant isolation. Isolation is proven by test here — every later phase inherits that guarantee.
@@ -374,9 +376,13 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
 **Validation / Verification Checklist**
 - [x] Pest: staff of Restaurant A querying Restaurant B's model → **0 rows** (global scope).
       `tests/Feature/TenancyIsolationTest.php` — scope, auto-fill, super-admin bypass, user-table scope.
-- [ ] Pest: staff of A hitting B's route with a valid UUID → **403** (policy). *(Slice 2)*
+- [x] Pest: staff of A hitting B's route with a valid UUID → **403** (policy). `tests/Feature/AuthorizationTest.php`
+      + `ActiveRestaurantMiddlewareTest.php`. **Defense-in-depth nuance:** the tenant root (`Restaurant`,
+      unscoped) returns **403** via policy; a *scoped* model (`Outlet`) returns **404** first — the global
+      scope hides its existence before the policy runs. Both block cross-tenant access; 404 discloses less.
 - [ ] Pest: each of the 5 roles reaches its own dashboard and is blocked from the other four. *(Slice 3)*
-- [ ] Pest: PIN login throttled after N attempts. *(Slice 2)*
+- [ ] Pest: PIN login throttled after N attempts. *(Slice 3 — the `pin-login` rate limiter is defined in
+      `AppServiceProvider`; the throttle is wired to the PIN login surface with the UI.)*
 - [x] `php artisan migrate:fresh --seed` → demo restaurant + 5 staff, no errors (verified on MariaDB 10.4
       and asserted in `TenancyIsolationTest`).
 - [x] `php artisan tinker --execute 'echo App\Models\Restaurant::first()->uuid;'` → v7 UUID
