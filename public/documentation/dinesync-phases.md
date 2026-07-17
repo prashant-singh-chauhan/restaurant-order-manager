@@ -23,7 +23,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 |---|---|---|
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
-| 2 | Menu Domain | ⬜ Not started |
+| 2 | Menu Domain | 🟡 In progress — Slice 1 (schema + i18n + 10.4 name_en index) green |
 | 3 | Tables & QR Codes | ⬜ Not started |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
@@ -398,7 +398,13 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
 
 ## Phase 2 — Menu Domain
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (48 tests green). Schema (menu_categories, menu_items,
+item_variants, item_addons) with the AI columns created now; enums `Station`/`ContentSource`; models
++ `HasI18nContent` + `MenuItem::priceFor()`; factories + a realistic Indian menu seeder (6 categories,
+22 items, variants + add-ons). **The MariaDB 10.4 JSON-index rule is handled concretely:** a `STORED`
+generated `name_en` column (driver-aware `json_unquote(json_extract(...))`) — verified computing on both
+SQLite and MariaDB 10.4. **Slice 2** (cached `MenuService` + invalidation) and **Slice 3** (Livewire
+builder UI + guest item card) remain. Branch: `phase-2-menu`.
 
 **Objective:** An owner builds a complete menu — categories, items, variants, add-ons — with i18n
 and availability. This is the data the guest ordering flow will read.
@@ -434,12 +440,13 @@ and availability. This is the data the guest ordering flow will read.
   photo, calorie `badge`, veg dot, price, `btn-primary` Add. Static data is fine — Phase 4 wires it.
 
 **Validation / Verification Checklist**
-- [ ] Pest: full CRUD on category/item/variant/add-on as `owner`; `waiter` → 403.
-- [ ] Pest: item created under Restaurant A is invisible to B (scope holds through relations).
-- [ ] Pest: `priceFor()` returns base + `price_delta`.
-- [ ] Pest: menu cache invalidates on item update; ETag returns 304 unchanged.
-- [ ] Pest: i18n fallback — missing `hi` translation falls back to `default_locale`.
-- [ ] Manual: build a 6-category menu; item card matches the spec's dark/gold treatment.
+- [ ] Pest: full CRUD on category/item/variant/add-on as `owner`; `waiter` → 403. *(Slice 3 — UI)*
+- [x] Pest: item created under Restaurant A is invisible to B (scope holds through relations).
+      `tests/Feature/MenuDomainTest.php` — items, categories, variants, and add-ons all tenant-scoped.
+- [x] Pest: `priceFor()` returns base + `price_delta` (bcmath decimal strings, never float).
+- [ ] Pest: menu cache invalidates on item update; ETag returns 304 unchanged. *(Slice 2 — MenuService)*
+- [x] Pest: i18n fallback — missing `hi` translation falls back to `default_locale` (`HasI18nContent`).
+- [ ] Manual: build a 6-category menu; item card matches the spec's dark/gold treatment. *(Slice 3)*
 
 ---
 
