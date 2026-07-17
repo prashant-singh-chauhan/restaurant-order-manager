@@ -1,0 +1,752 @@
+# DineSync — Phased Implementation Roadmap
+
+**Author:** Staff Architect review · **Created:** 17 July 2026
+**Companions:** `dinesync-documentation.md` (product spec) · `dinesync-developer-guide.md` (build guide)
+
+This roadmap sequences the spec into twelve incremental phases (Phase 0–11). Each phase is
+independently shippable, testable, and builds strictly on the phases before it. Nothing here
+contradicts the product spec — but where the spec's assumptions no longer match the installed
+reality, this document is the tie-breaker and records why.
+
+**Supersedes** `dinesync-documentation.md` §10 ("Suggested Build Phases"). The developer guide's
+11 rounds remain the reference for *how* to build each slice; this file owns *when* and *in what
+order*.
+
+---
+
+## Phase Status
+
+Update this table and the `**Status:**` line on each phase as work lands. A phase is **Complete**
+only when every box in its Validation / Verification Checklist is ticked.
+
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Foundation & Toolchain | ⬜ Not started |
+| 1 | Tenancy, Identity & Auth | ⬜ Not started |
+| 2 | Menu Domain | ⬜ Not started |
+| 3 | Tables & QR Codes | ⬜ Not started |
+| 4 | Guest Session & Running Tab ★ | ⬜ Not started |
+| 5 | Realtime, Reception Board & KDS | ⬜ Not started |
+| 6 | Billing & Invoices | ⬜ Not started |
+| 7 | Payments | ⬜ Not started |
+| 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
+| 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
+| 10 | Gemini AI Layer | ⬜ Not started |
+| 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
+
+Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
+
+---
+
+## 0. Reality Check — read before Phase 0
+
+The two source documents were written against a stack that is **not** what this repository
+currently runs. These gaps are load-bearing: several affect schema design and are expensive to
+discover in Phase 4.
+
+| Concern | Docs assume | Repo reality (verified 17 Jul 2026) | Impact |
+|---|---|---|---|
+| Framework | Laravel 12 / PHP 8.4 | **Laravel 13.20.0 / PHP 8.5.5** | No `app/Http/Kernel.php`; middleware registers in `bootstrap/app.php` |
+| Database | MySQL 8 | **MariaDB 10.4.32** | `json()` → `LONGTEXT` + `json_valid` CHECK, not native JSON |
+| Livewire | Livewire 3 | **Not installed** (4.3.3 current) | Version decision required in Phase 0 |
+| Reverb / Horizon / Sanctum | required | **Not installed** | All of Phase 0 |
+| spatie/laravel-permission | required | **Not installed** | Phase 1 blocker |
+| QR / dompdf / Cashier / Razorpay | required | **Not installed** | Phases 3, 6, 7, 9 |
+| Queue / Cache / Session | Redis | **database** | Reverb + Horizon need Redis |
+| Broadcast driver | `reverb` | **`log`** | No realtime until Phase 0 |
+| CSS | bespoke `@theme` ink/gold tokens | **daisyUI 5.6.18, `themes: all`** | Reconciled below (§0.2) |
+| Models / migrations | full schema | `User` + 3 stock migrations | Greenfield |
+
+### 0.1 Architectural decisions taken here
+
+1. **Target Laravel 13 / PHP 8.5, not 12 / 8.4.** Newer is fine, but the guide's code samples
+   assume L12 idioms. Every `app/Http/Kernel.php` reference must become `bootstrap/app.php`
+   `->withMiddleware(...)`. Treat the guide's snippets as *intent*, not copy-paste source.
+
+2. **MariaDB 10.4 is a genuine risk — upgrade before Phase 1.** 10.4 reached end-of-life in
+   June 2024 (no security patches) and has no native `JSON` type. The schema is JSON-heavy
+   (i18n `name`, `tax_breakup`, `macros`, `settings`). It will *work* — Laravel emits
+   `LONGTEXT` with a `json_valid` CHECK — but indexing a JSON path requires a generated column,
+   and `->where('name->en', …)` does full scans. **Recommend MariaDB 10.11 LTS or MySQL 8.4
+   before any schema lands.** Migrating after Phase 4 means rewriting live invoice data.
+
+3. **Livewire version is an open decision (Phase 0, blocking).** The guide says Livewire 3;
+   4.3.3 is current. I did **not** verify Livewire 4's Laravel 13 support — do that in Phase 0
+   before committing. Livewire 4 for greenfield if compatible; otherwise pin Livewire 3.
+   This choice touches every staff surface (Phases 2, 5, 8), so decide once, early.
+
+4. **Spatie roles stay global — do not enable `teams` mode.** Tenancy is enforced by
+   `users.restaurant_id` and the `BelongsToRestaurant` scope. Because a user belongs to exactly
+   one restaurant, a global `waiter` role cannot leak across tenants. Teams mode would add real
+   complexity for zero gain. Revisit only if staff ever need to work at two brands.
+
+5. **Cashier covers Stripe only.** Razorpay subscriptions (Phase 9) need a custom driver, as the
+   spec acknowledges. Budget for it — it is not a Cashier config flag.
+
+6. **UUID strategy: standardise on v7.** Confirm what `HasUuids` emits on Laravel 13 in Phase 0.
+   v7 is time-ordered, so it keeps B-tree insert locality; v4 fragments the index on every
+   high-write table (`order_items`, `orders`). The spec says "v4/v7" — pick v7 deliberately.
+
+7. **These docs sit in `public/`.** Anything under `public/` is web-served, so this roadmap and
+   both source documents are downloadable by anyone who guesses the URL once deployed. Move to
+   a non-public path (or block via nginx) before go-live.
+
+### 0.2 daisyUI ↔ the spec's design language
+
+The spec's §8 defines a bespoke dark palette (`ink-*`, `cream-*`, `gold-*`) via Tailwind `@theme`.
+daisyUI is now installed with `themes: all`. Left alone, these are two competing systems: daisyUI
+components would render in stock colours while the spec's tokens sit unused.
+
+**Resolution — express the spec's palette *as* a daisyUI theme.** Semantic tokens
+(`bg-base-100`, `btn-primary`) then produce the spec's design automatically, and daisyUI's
+components come for free:
+
+```css
+/* resources/css/app.css */
+@plugin 'daisyui' {
+    themes: dinesync --default --prefersdark, light, dark, cupcake, luxury, caramellatte;
+}
+
+@plugin 'daisyui/theme' {
+    name: 'dinesync';
+    default: true;
+    prefersdark: true;
+    color-scheme: dark;
+
+    --color-base-100: #0b0b0d;   /* page sections  (ink-900) */
+    --color-base-200: #121216;   /* cards          (ink-800) */
+    --color-base-300: #1a1a20;   /* elevated/modal (ink-700) */
+    --color-base-content: #d8d4cb;
+    --color-primary: #e0a83e;    /* gold-500 CTA */
+    --color-primary-content: #050505;
+    --color-success: #4ade9e;    /* ready   */
+    --color-error: #fb7185;      /* rejected */
+    --color-info: #60a5fa;       /* preparing */
+    --color-warning: #fbbf24;    /* pending */
+    --radius-box: 1.25rem;
+}
+```
+
+Keep the raw `@theme` tokens for bespoke bits (`--shadow-glow`, `--font-display`) that have no
+daisyUI equivalent.
+
+Two consequences worth deciding on:
+
+- **`themes: all` ships every daisyUI theme (~135 kB CSS).** Fine for development. Narrow the
+  list to those actually used before production (Phase 10).
+- **The guest menu should be locked to `dinesync`.** Brand consistency and food photography both
+  depend on the dark treatment; letting a guest pick `cupcake` mid-meal undermines both. Scope
+  the existing `<x-theme-switcher />` to staff surfaces only.
+
+### 0.3 Phase dependency map
+
+```
+P0 Foundation
+ └─ P1 Tenancy + Auth ──┬─ P2 Menu ──┬─ P4 Guest Session + Running Tab ─┬─ P5 Realtime
+                        └─ P3 Tables/QR ─┘                              ├─ P6 Billing
+                                                                        └─ P7 Payments
+                                                                             ├─ P8 Waiter/Reviews
+                                                                             ├─ P9 SaaS Billing ─ P10 AI
+                                                                             └─ P11 Loyalty/Advanced
+```
+
+**Phase 4 is the keystone.** The table session is the aggregate the whole product hangs off.
+Do not begin it until Phases 1–3 are green.
+
+### 0.4 Conventions applied in every phase
+
+- Every externally-visible model: `HasPublicUuid` (uuid + `getRouteKeyName()`), integer PK internal.
+- Every tenant model: `BelongsToRestaurant` global scope. No exceptions.
+- Money: `DECIMAL(10,2)` in DB, integer minor units or `Number` in PHP. Never float.
+- Writes that matter (void, discount, refund, QR regen) → `activity_logs` row.
+- Every phase ends green on: `vendor/bin/pint --dirty`, `php artisan test`.
+- Feature tests over unit tests; factories over hand-built models.
+
+---
+
+## Phase 0 — Foundation & Toolchain
+
+**Status:** ⬜ Not started
+
+**Objective:** Every runtime dependency installed, booting, and verified on Windows *before* a
+single domain table exists. This phase de-risks the environment, nothing more.
+
+**Database & Schema Requirements**
+- No domain tables yet.
+- **Decide and execute the MariaDB upgrade** (§0.1 item 2). This is the cheapest it will ever be.
+- Publish (do not yet run) vendor migrations: Sanctum, Horizon, spatie/permission, Cashier.
+
+**Backend Logic & Architecture**
+- Install: `laravel/reverb`, `laravel/horizon`, `laravel/sanctum`, `spatie/laravel-permission`,
+  `simplesoftwareio/simple-qrcode`, `barryvdh/laravel-dompdf`, and the chosen Livewire major.
+- Defer `laravel/cashier`, `razorpay/razorpay`, `stripe/stripe-php` to Phases 7/9 — they add
+  migrations and config noise long before they are needed.
+- NPM: `laravel-echo`, `pusher-js`, `alpinejs`.
+- Redis on Windows: **Memurai or WSL2** (the guide's checkpoint says as much). Then flip
+  `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER` to `redis`, `BROADCAST_CONNECTION=reverb`.
+- Horizon supervisors: a **dedicated `broadcasts` queue** (spec Round 6.3) so an AI job can never
+  delay a bell. Also `default` and `ai`.
+- Confirm `HasUuids` UUID version (§0.1 item 6).
+- Add `.env` keys as stubs: Reverb, Gemini, gateways.
+
+**UI & Styling (daisyUI)**
+- Apply the `dinesync` daisyUI theme from §0.2.
+- Build the two base layouts only — no features:
+  - `layouts/staff.blade.php` — daisyUI `drawer` + `navbar` shell, sidebar nav, `toast` container.
+  - `layouts/guest.blade.php` — minimal dark PWA shell, locked to `dinesync`.
+- Scope `<x-theme-switcher />` into the staff layout; remove it from `welcome.blade.php`.
+- Add the head-inline theme script to kill the flash-of-default-theme (noted when the switcher
+  was built).
+
+**Validation / Verification Checklist**
+- [ ] `php artisan about` shows Broadcasting `reverb`, Cache/Queue/Session `redis`.
+- [ ] `php artisan reverb:start` boots; `php artisan horizon` shows `broadcasts` supervisor.
+- [ ] `php artisan tinker --execute 'Cache::put("k",1); echo Cache::get("k");'` → `1` (Redis).
+- [ ] `select version()` → 10.11+ or MySQL 8.4 (or upgrade formally deferred **in writing**).
+- [ ] `npm run build` clean; staff layout renders in the gold/ink theme.
+- [ ] `php artisan test` green; `vendor/bin/pint --dirty` passes.
+- [ ] Livewire major decided and recorded in this file.
+
+---
+
+## Phase 1 — Tenancy, Identity & Auth
+
+**Status:** ⬜ Not started
+
+**Objective:** A restaurant, its outlets, and its staff exist, with role-based auth and airtight
+tenant isolation. Isolation is proven by test here — every later phase inherits that guarantee.
+
+**Database & Schema Requirements**
+- `plans` (needed as `restaurants.plan_id` FK target; seed-only for now).
+- `restaurants` — full spec §3.1 (uuid, slug, custom_domain, gstin, tax_mode, currency, timezone,
+  enabled_locales JSON, service_charge_pct, trial_ends_at, settings JSON, soft deletes).
+- `outlets` — spec §3.2.
+- Extend `users` — spec §3.3: `restaurant_id` (nullable = super admin), `outlet_id`, `phone`,
+  `pin` (hashed), `zone`, `two_factor_secret`, `is_active`.
+- spatie permission tables.
+- Seeders: `PlanSeeder` (Starter/Pro/Enterprise per spec §11), `DemoRestaurantSeeder`
+  (1 restaurant, 1 outlet, 5 staff — one per role).
+- Factories for all of the above.
+
+**Backend Logic & Architecture**
+- `app/Concerns/HasPublicUuid.php` — uuid generation + `getRouteKeyName()`.
+- `app/Concerns/BelongsToRestaurant.php` — global scope + auto-fill `restaurant_id` on create.
+  **This trait is the tenancy boundary. Test it harder than anything else in this phase.**
+- Roles: `super-admin`, `owner`, `receptionist`, `waiter`, `kitchen`.
+- Auth: session for owner/receptionist (email + password); **PIN login** for waiter/KDS
+  (rate-limited — a 4-digit PIN is brute-forceable in seconds without a throttle).
+- Sanctum for the PWA surfaces later.
+- Policies: `RestaurantPolicy`, `OutletPolicy`, `UserPolicy`; register in `AppServiceProvider`.
+- `EnsureActiveRestaurant` middleware (super-admin kill switch via `is_active`).
+
+**UI & Styling (daisyUI)**
+- Login: daisyUI `card` on ink background, `input`, `btn-primary` gold, `alert-error` on failure.
+- PIN pad: 44px+ touch targets (spec §8 accessibility), `btn btn-lg` grid.
+- Staff shell: `drawer` sidebar, `avatar` + `dropdown` user menu, role-conditional nav.
+- Owner onboarding wizard: daisyUI `steps` — profile → outlet → hours.
+
+**Validation / Verification Checklist**
+- [ ] Pest: staff of Restaurant A querying Restaurant B's model → **0 rows** (global scope).
+- [ ] Pest: staff of A hitting B's route with a valid UUID → **403** (policy).
+- [ ] Pest: each of the 5 roles reaches its own dashboard and is blocked from the other four.
+- [ ] Pest: PIN login throttled after N attempts.
+- [ ] `php artisan migrate:fresh --seed` → demo restaurant + 5 staff, no errors.
+- [ ] `php artisan tinker --execute 'echo App\Models\Restaurant::first()->uuid;'` → v7 UUID.
+
+---
+
+## Phase 2 — Menu Domain
+
+**Status:** ⬜ Not started
+
+**Objective:** An owner builds a complete menu — categories, items, variants, add-ons — with i18n
+and availability. This is the data the guest ordering flow will read.
+
+**Database & Schema Requirements**
+- `menu_categories` (spec §3.5): i18n `name` JSON, `station` enum (KDS routing — set it now,
+  Phase 5 depends on it), `daypart` JSON, sort, active.
+- `menu_items` (spec §3.6): all AI columns (`calories`, `calorie_source`, `macros`, `allergens`,
+  `diet_tags`) created **now, populated in Phase 10**. Adding them later means a second migration
+  over a large table.
+- `item_variants` (§3.7), `item_addons` (§3.8).
+- Seeder: realistic Indian menu, ~6 categories × ~8 items, variants + add-ons on some.
+- **MariaDB note:** if the 10.4 upgrade was deferred, i18n `name` cannot be indexed — a menu
+  search will table-scan. Budget a generated column or accept it at MVP volume.
+
+**Backend Logic & Architecture**
+- Models + relationships; `MenuItem::priceFor(?variant)` (guide Round 5 depends on it).
+- Livewire: `MenuBuilder`, `CategoryForm`, `ItemForm` (nested variants/add-ons), `ItemAvailability`.
+- `MenuService::forRestaurant()` — the single cached read model the guest API serves. **Cache
+  key must include locale + daypart.** ETag support (spec §7).
+- Cache invalidation on any menu write. Get this right here; a stale menu is a wrong bill.
+- Availability toggle → fires `MenuAvailabilityChanged` in Phase 5 (stub the event now).
+- Bulk import/export (Excel/CSV) — defer to Phase 11 unless onboarding needs it.
+
+**UI & Styling (daisyUI)**
+- Menu builder: `tabs` per category, `table` rows, drag-handle sort, `modal` item editor.
+- Item form: `input`, `textarea`, `select`, `toggle` (veg/available), `file-input` (photo),
+  `badge` for tags. Leave a visible slot for the Phase 10 "✨ Generate" button.
+- Sold-out: `toggle-error` + `badge-error`, item card at 50% opacity.
+- Per-locale editing: `tabs-boxed` (EN / HI) over the i18n fields.
+- Build the **guest menu item card** now (spec §8.3) using daisyUI `card` + the gold accent:
+  photo, calorie `badge`, veg dot, price, `btn-primary` Add. Static data is fine — Phase 4 wires it.
+
+**Validation / Verification Checklist**
+- [ ] Pest: full CRUD on category/item/variant/add-on as `owner`; `waiter` → 403.
+- [ ] Pest: item created under Restaurant A is invisible to B (scope holds through relations).
+- [ ] Pest: `priceFor()` returns base + `price_delta`.
+- [ ] Pest: menu cache invalidates on item update; ETag returns 304 unchanged.
+- [ ] Pest: i18n fallback — missing `hi` translation falls back to `default_locale`.
+- [ ] Manual: build a 6-category menu; item card matches the spec's dark/gold treatment.
+
+---
+
+## Phase 3 — Tables & QR Codes
+
+**Status:** ⬜ Not started
+
+**Objective:** Every table owns exactly one unguessable, signature-versioned QR — printable
+individually or as a sheet, revocable per table.
+
+**Database & Schema Requirements**
+- `tables` (spec §3.4): uuid (**the QR identity**), outlet_id, name, zone, seats, status enum,
+  `qr_signature_version`, `qr_last_generated_at`, sort_order, soft deletes.
+- `UNIQUE(restaurant_id, outlet_id, name)`; unique index on `uuid`.
+- Soft delete only — a deleted table's UUID must never be reissued (the printout may still exist).
+- Factory + seeder: 12 tables across 2 zones.
+
+**Backend Logic & Architecture**
+- `Table::qrUrl()` → `URL::signedRoute('table.scan', ['table' => uuid, 'v' => version])`.
+- `TableScanController` — `signed` middleware **plus** the explicit `v` comparison
+  (guide §4.2). The signature alone does not catch a rotated QR; without the `v` check,
+  regeneration is silently a no-op.
+- `TableQrController`: `svg`, `png`, `tentCard` (4×6 PDF), `sheet` (all tables), `regenerate`.
+- `TableController::bulkStore` — "T-01…T-20" in one action.
+- `TablePolicy`; `activity_log('table.qr_regenerated')` on rotation.
+- Blade PDF views: `pdf.tent-card`, `pdf.qr-sheet`.
+
+**UI & Styling (daisyUI)**
+- Table manager: daisyUI `table`, QR column with `btn-group` (Preview / PNG / SVG / PDF / Regen).
+- Preview: `modal` with the SVG + signed URL.
+- Regenerate: `modal` confirm — copy must be blunt that printed QRs die.
+- Bulk create: `modal` form (prefix, from, to, zone, seats) + `alert-info` preview of names.
+- Status: `badge` per state — free `badge-success`, occupied `badge-warning`,
+  bill_requested `badge-primary`, needs_cleaning `badge-error`.
+- Zone grouping: `divider` + responsive grid.
+
+**Validation / Verification Checklist**
+- [ ] Pest: unsigned or tampered `/t/{uuid}` → **403**.
+- [ ] Pest: `qr_signature_version` bumped → old signed URL **403**, new URL 200.
+- [ ] Pest: regenerating T-04 does **not** affect T-05 (per-table revocation).
+- [ ] Pest: `bulkStore` 1→20 creates 20 rows, 20 distinct UUIDs, correct zero-padded names.
+- [ ] Pest: duplicate table name in the same outlet → validation error.
+- [ ] Manual (guide's checkpoint): bulk-create 12 → download sheet PDF → scan two tables on two
+      phones → two distinct sessions. Regenerate T-04 → old printout shows "replaced"; T-05 works.
+
+---
+
+## Phase 4 — Guest Session & the Running Tab ★ keystone
+
+**Status:** ⬜ Not started
+
+**Objective:** The heart of the product. Scan → session → order → **re-order into the same tab** →
+one accumulating bill. Ships with the isolation guarantees from spec §5 proven by test.
+
+> Write the isolation tests **first** (guide Round 5). This phase is where a security mistake
+> becomes a data breach, and every later phase inherits whatever is built here.
+
+**Database & Schema Requirements**
+- `table_sessions` (spec §3.9): uuid (drives `session.{uuid}`), status enum, `share_code` CHAR(4),
+  `guest_token_hash` CHAR(64) **indexed**, guest_phone, guest_count, opened_by,
+  `last_activity_at`, closed_at. Indexes `(restaurant_id, status)`, `(table_id, status)`.
+- `orders` (§3.10): round_no, status, placed_by_type, `idempotency_key` with
+  **`UNIQUE(session_id, idempotency_key)`** — the constraint *is* the idempotency guarantee.
+- `order_items` (§3.11): `item_name_snapshot` + `unit_price` snapshots (a later menu rename must
+  not rewrite an old bill), addons JSON, status enum, station, void audit, ready_at/served_at.
+- Factories: `TableSessionFactory` with `open`/`closed`/`bill_requested` states.
+
+**Backend Logic & Architecture**
+- `ResolveGuestSession` middleware — resolves session from `sha256(cookie)`; **registered in
+  `bootstrap/app.php`, not Kernel.php** (Laravel 13). Never trusts a client-supplied session id.
+- `OpenTableSessionAction` — random 64-char token, store hash only, HTTP-only SameSite=Lax cookie,
+  `share_code`, table → occupied.
+- **Join flow:** rescanning an occupied table demands the 4-digit share code (spec §5.6) — this is
+  what stops a photographed QR ordering from home.
+- `PlaceOrderRoundAction` — `DB::transaction`, `round_no` via `lockForUpdate()`, items re-validated
+  against **the session's own restaurant menu**, prices read server-side. Never trust request prices.
+- `TableSession::computeTotals()` — **one totals engine** (guide Round 8) feeding guest, reception,
+  and PDF. Three implementations will disagree; one cannot.
+- Guest API v1 (spec §7): `/scan`, `/menu`, `/session`, `POST|GET /session/rounds`.
+- Guards: `throttle:10,60` per session; writes rejected unless status `open`.
+- `ExpireStaleSessions` scheduled command on `last_activity_at`.
+- API Resources for every payload — **UUIDs only, never integer ids** (spec §5.1).
+
+**UI & Styling (daisyUI)**
+- Guest menu PWA (Blade + Alpine, locked to `dinesync`): sticky `navbar` (table name + share code),
+  category chips (`tabs-boxed`), veg/allergen filters (`dropdown` + `checkbox`), search `input`.
+- Item cards from Phase 2, now live.
+- Item sheet: `drawer`/`modal-bottom` — variants (`radio`), add-ons (`checkbox` + qty), notes
+  `textarea`, `btn-primary` Add.
+- **Sticky cart bar** (spec §8.3): `btm-nav`/fixed bar, running total, item-count spring animation.
+- Running tab: `timeline` of rounds, per-item status `badge`, accumulating total.
+- "Add more" CTA prominent — the re-order flow is the product's differentiator; do not bury it.
+- `skeleton` loaders; `prefers-reduced-motion` respected.
+
+**Validation / Verification Checklist**
+- [ ] **Pest (write first): Table 4's cookie against Table 9's session UUID → 401/403 on every
+      read and write endpoint.** This is the spec's hard requirement (§5).
+- [ ] Pest: no cookie → 401. Tampered cookie → 401. Closed session → writes rejected.
+- [ ] Pest: same `Idempotency-Key` twice → **one** order row (double-tap safety).
+- [ ] Pest: round #2 attaches to the same session; `round_no` = 2; totals accumulate both rounds.
+- [ ] Pest: ordering an item belonging to another restaurant → 422/404.
+- [ ] Pest: ordering an `is_available = false` item → rejected.
+- [ ] Pest: client-supplied price in the payload is **ignored**; DB price wins.
+- [ ] Pest: >10 rounds/hour → 429.
+- [ ] Pest: rescan of an occupied table without the share code → join refused.
+- [ ] Pest: concurrent round placement → no duplicate `round_no` (lock holds).
+- [ ] Manual: scan → order → "2 more chapati" → one bill, two rounds.
+
+---
+
+## Phase 5 — Realtime, Reception Board & KDS
+
+**Status:** ⬜ Not started
+
+**Objective:** Every staff surface reflects reality within a second, and stays truthful when the
+socket drops.
+
+**Database & Schema Requirements**
+- `service_requests` (spec §3.15): type enum, status, acknowledged_by/at, done_at.
+- Add DB `notifications` table (critical events also persist — guide Round 6.3 rule 5).
+- No changes to Phase 4 tables.
+
+**Backend Logic & Architecture**
+- Events (guide §6.1 is the contract): `TableOccupied`, `OrderRoundPlaced`,
+  `OrderRoundAccepted/Rejected`, `OrderItemStatusUpdated`, `ServiceRequested`, `BillRequested`,
+  `MenuAvailabilityChanged`. All `ShouldBroadcast` on the **`broadcasts` queue**.
+- `routes/channels.php` — the guest authorizer (guide §6.2) verifies the session cookie hash.
+  **Without it, a guessed session UUID lets a stranger listen to another table's stream.**
+- Livewire: `ReceptionBoard` (live grid), `TableDetailDrawer`, `KdsBoard` (station-routed),
+  `WaiterZoneBoard`.
+- Actions: `AcceptOrderRound`, `RejectOrderRound` (reason), `UpdateOrderItemStatus`,
+  `AcknowledgeServiceRequest`.
+- **Broadcast for latency, poll for truth** — 25s heartbeat + re-sync on reconnect.
+- Fallback endpoint `/api/v1/session/{uuid}/status` (spec §4.3) — 10s guest polling.
+- Web Push (VAPID) + `navigator.vibrate` for waiter phones.
+
+**UI & Styling (daisyUI)**
+- Reception board: responsive `card` grid, status-coloured rings, **gold ring flash** on new order,
+  `badge` round count, `countdown` session duration.
+- Table drawer: daisyUI `drawer` (right), `timeline` of rounds, per-item `badge` + `dropdown`
+  actions, running total `stat`.
+- KDS: full-screen dark TV board, ticket `card` per round, `progress`/`radial-progress` prep timer
+  escalating success → warning → error past `prep_minutes`, oversized bump `btn`.
+- Service requests: persistent `toast` + `alert-warning` until acknowledged.
+- Connection state: slim amber `alert` "Reconnecting…" bar driven by Echo state.
+- Sound: "🔔 Enable sounds" `btn` on login unlocks `AudioContext` (browsers require the gesture).
+
+**Validation / Verification Checklist**
+- [ ] Pest: `expectsEvents` / `Event::fake` — each event in guide §6.1 fires on its trigger.
+- [ ] Pest: channel auth — guest of session A cannot authorize `session.{B}`.
+- [ ] Pest: staff of Restaurant A cannot authorize `restaurant.B.reception`.
+- [ ] Pest: `kitchen` role cannot authorize the reception channel.
+- [ ] Pest: item status transitions follow the legal path; illegal jumps rejected.
+- [ ] Manual (guide checkpoint): verify **every row** of the §6.1 event map with sound on.
+- [ ] Manual: `supervisorctl stop reverb` mid-service → polling keeps the board truthful →
+      restart → clean single re-sync, no duplicate tickets.
+- [ ] Manual: order → reception tile **< 1s p95** (spec §9).
+- [ ] Manual: sold-out toggle greys the item on an already-open guest menu.
+
+---
+
+## Phase 6 — Billing & Invoices
+
+**Status:** ⬜ Not started
+
+**Objective:** A legally correct, sequentially numbered GST invoice — printed on 80mm thermal,
+PDF'd, and reconciled against the same totals the guest saw.
+
+**Database & Schema Requirements**
+- `invoices` (spec §3.12): `session_id` **UNIQUE** (one invoice per session), `invoice_no`,
+  `fiscal_year`, subtotal, discount, coupon_id (nullable now, Phase 8 fills), service_charge,
+  `tax_breakup` JSON, total, rounding, status, payment_mode, `gateway_order_id`, paid_at,
+  settled_by_user_id, pdf_path. `UNIQUE(restaurant_id, invoice_no)`.
+- **`invoice_counters`** — `(restaurant_id, fiscal_year, next_no)`. Not in the spec's table list
+  but required by guide Round 8's `lockForUpdate()` numbering.
+- `activity_logs` (spec §3.19) — voids, discounts, refunds.
+
+**Backend Logic & Architecture**
+- `Invoice::nextNumber()` — counters row + `lockForUpdate()`. **Never `max()+1`**: two
+  concurrent settlements will collide, and a duplicated GST invoice number is a compliance
+  problem, not just a bug.
+- `GenerateInvoiceAction` — consumes `TableSession::computeTotals()` (Phase 4). No second engine.
+- `TaxCalculator` — CGST/SGST split, service charge, cash rounding, per `tax_mode`.
+- `RequestBillAction` → session `bill_requested`, `BillRequested` broadcast, **new rounds blocked**.
+- `SettleInvoice` job — mark paid, close session, free table, broadcast, queue PDF.
+- Void/discount behind manager PIN → `activity_logs`.
+- Z-report (spec §3.6): sales by mode/category/staff, taxes, voids/discounts.
+
+**UI & Styling (daisyUI)**
+- Bill preview drawer: `table` of lines, `divider`, totals `stat`, tax breakup rows.
+- Settlement `modal`: payment mode `join`/`btn-group`, amount `input`, `btn-primary` Settle.
+- **80mm thermal `@media print`**: pure black-on-white, monospace, **no daisyUI colours** — thermal
+  printers render greys as mud. A dedicated print stylesheet, not the themed view.
+- Manager PIN `modal` for void/discount.
+- Z-report: `stats` row, `table` breakdowns, export `btn-group`.
+
+**Validation / Verification Checklist**
+- [ ] Pest: 50 concurrent settlements → 50 **distinct, gapless** invoice numbers.
+- [ ] Pest: numbering resets per fiscal year, scoped per restaurant.
+- [ ] Pest: `computeTotals()` output === invoice totals === PDF totals (one engine, three readers).
+- [ ] Pest: GST breakup correct for `tax_mode=gst`; `none` yields zero tax.
+- [ ] Pest: a session already invoiced cannot be invoiced twice (UNIQUE holds).
+- [ ] Pest: new round after `bill_requested` → rejected.
+- [ ] Pest: void without manager PIN → 403; with PIN → `activity_logs` row written.
+- [ ] Manual: print to an 80mm thermal — GST breakup, sequential number, legible.
+
+---
+
+## Phase 7 — Payments
+
+**Status:** ⬜ Not started
+
+**Objective:** Pay-at-table via UPI/card that survives replays, races, and missing webhooks.
+
+**Database & Schema Requirements**
+- `payments` (spec §3.13): `UNIQUE(gateway, gateway_ref)` — **this constraint is the webhook
+  replay defence**; many rows per invoice for splits.
+- `webhook_events` (spec §3.19): `event_id` UNIQUE, insert-first → replays provably idempotent.
+- Add `razorpay/razorpay`, `stripe/stripe-php`.
+
+**Backend Logic & Architecture**
+- `PrepareBill` job — pre-creates the gateway order at *bill request* time, not at pay time, so
+  checkout opens with zero server calls (guide Round 7.1). `firstOrCreate` = idempotent.
+- Webhook controllers — **verify HMAC before parsing**, respond <2s, queue everything else.
+- `SettleInvoice` — `lockForUpdate()` on the invoice; cash-vs-online race → one winner, loser
+  auto-refunds (guide Round 7.4).
+- `ReconcilePayments` scheduled job — 2-min sweep against the gateway fetch API for lost webhooks.
+- Split bill: equal / by-item / custom.
+- Reopen flow: voids the gateway order, re-runs `PrepareBill`.
+
+**UI & Styling (daisyUI)**
+- Guest pay screen: total `stat`, **UPI intent buttons above the card sheet** (GPay/PhonePe/Paytm),
+  Razorpay theme `#e0a83e` to match the gold accent.
+- Split bill: `tabs` (Equal / By item / Custom), `range` or `input` per share.
+- States: `loading` spinner → `alert-success` paid → `alert-error` failed with retry.
+- Reception: payment status `badge`, refund `modal` with reason.
+
+**Validation / Verification Checklist**
+- [ ] Pest: webhook replayed 5× → **one** `Payment` row (UNIQUE + insert-first hold).
+- [ ] Pest: invalid HMAC → 400, nothing persisted.
+- [ ] Pest: cash-vs-online race → one winner; loser refunded; invoice paid exactly once.
+- [ ] Pest: `PaymentSucceeded` closes the session and frees the table.
+- [ ] Pest: split payments sum to the invoice total; partial payment leaves `pending_payment`.
+- [ ] Pest: reconciliation recovers a payment whose webhook never arrived.
+- [ ] Manual (gateway test mode): UPI success · card failure · replay · race — per guide Round 7.
+- [ ] Manual: checkout opens **< 300ms**; paid → all screens **< 1s** (spec §9).
+
+---
+
+## Phase 8 — Waiter PWA, Reviews & Coupons
+
+**Status:** ⬜ Not started
+
+**Objective:** Staff-assisted ordering into the same session, verified-visit reviews, and working
+discounts.
+
+**Database & Schema Requirements**
+- `reviews` (spec §3.14): session_id (**verified-visit guarantee**), item_id nullable = overall,
+  rating, comment, photos JSON, `sentiment` JSON (**created now, Phase 10 populates**), reply,
+  is_public.
+- `coupons` (spec §3.16): code `UNIQUE(restaurant_id, code)`, type, value, min_order,
+  max_discount, validity, happy_hours JSON, usage_limit, used_count, first_visit_only.
+- Backfill `invoices.coupon_id` FK (created nullable in Phase 6).
+
+**Backend Logic & Architecture**
+- Waiter PWA (Livewire): zone-filtered table list → open session → add round with
+  `placed_by_type = 'waiter'` + `placed_by_user_id`. **Reuses `PlaceOrderRoundAction`** — one
+  ordering path for both channels means one unified bill (spec §3.5).
+- Mark items served; acknowledge service requests.
+- `SubmitReviewAction` — token-bound, allowed ≤48h after close (spec §5.6), even on closed sessions.
+- Rating denormalisation → `menu_items.rating_avg` / `rating_count`.
+- **Low-rating routing**: ≤3★ → private feedback flow + reception ping; 4–5★ → Google Review
+  deep-link (spec §3.8).
+- `ApplyCouponAction` — validity, min order, cap, happy-hour window, usage limit, first-visit.
+- PWA: manifest + service worker, offline menu cache (spec §3.11).
+
+**UI & Styling (daisyUI)**
+- Waiter: mobile-first, `card` table tiles by zone, bottom `btm-nav`, oversized touch targets.
+- Review: `rating` (gold stars), `textarea`, `file-input` photos, `btn-primary` submit.
+- Private feedback (≤3★): `alert-warning` "What went wrong?" — never a public prompt first.
+- Dish leaderboard on the menu: `rating rating-sm` + "★ 4.8 · 230" `badge` (social proof).
+- Coupon admin: `table` + `modal` form, `badge-success`/`badge-error` for active/expired.
+- Coupon entry on the bill: `join` input + Apply `btn`, `alert-success` on discount.
+
+**Validation / Verification Checklist**
+- [ ] Pest: waiter round and guest round land in the **same session** → one bill.
+- [ ] Pest: `placed_by_type` / `placed_by_user_id` recorded correctly per channel.
+- [ ] Pest: waiter of Zone A cannot open a Zone B table (if zone enforcement is on).
+- [ ] Pest: review without a valid session token → 403 (no fake reviews).
+- [ ] Pest: review at 47h → accepted; at 49h → rejected.
+- [ ] Pest: `rating_avg` recalculates correctly across N reviews.
+- [ ] Pest: 3★ → `is_public = false` + reception notified; 5★ → Google link shown.
+- [ ] Pest: coupon below `min_order` → rejected; percent coupon respects `max_discount`;
+      `usage_limit` exhausted → rejected; happy-hour coupon outside window → rejected.
+- [ ] Manual: PWA installs; menu loads offline.
+
+---
+
+## Phase 9 — SaaS Subscriptions & Super Admin
+
+**Status:** ⬜ Not started
+
+**Objective:** DineSync becomes a business — plans, limits, billing, and a platform console.
+
+**Database & Schema Requirements**
+- `plans` — extend the Phase 1 seed with `limits` JSON (tables/outlets/staff/ai_credits/whatsapp)
+  and `features` JSON (spec §3.18, §11).
+- `subscriptions` — restaurant_id, plan_id, gateway, `gateway_sub_id` UNIQUE, status,
+  current_period_end, canceled_at.
+- Cashier tables (Stripe).
+
+**Backend Logic & Architecture**
+- `laravel/cashier` for Stripe. **Razorpay subscriptions need a custom driver** (§0.1 item 5).
+- `PlanGate` / `EnforcesPlanLimits` — block table #11 on Starter, staff #4, outlet #2.
+  **Enforce server-side in the action layer, not just by hiding UI buttons.**
+- Feature flags: `$restaurant->hasFeature('kds')` guarding routes + channels.
+- Trial, grace period, dunning emails; `past_due` → soft-lock.
+- Super admin: tenant list, **impersonation** (audited), plan override, MRR/churn dashboard,
+  announcement broadcasts.
+- Subdomain routing `{slug}.dinesync.app`; custom domain on Enterprise.
+
+**UI & Styling (daisyUI)**
+- Pricing/upgrade: daisyUI `card` tier grid, `badge-primary` "Popular", feature `table`.
+- Limit reached: `modal` + `alert-warning` with a specific upgrade CTA — never a silent failure.
+- Super admin console: distinct theme (`luxury`) to make "am I in the platform console?" obvious
+  at a glance — a real safeguard when impersonating.
+- Impersonation: persistent `alert-error` top bar with "Exit impersonation".
+- Billing: `stats` (MRR/churn/active), invoice `table`, plan `select`.
+
+**Validation / Verification Checklist**
+- [ ] Pest: Starter at 10 tables → 11th rejected **at the action layer**.
+- [ ] Pest: staff and outlet limits enforced per plan.
+- [ ] Pest: `hasFeature('kds')` false on Starter → KDS route **and** channel auth 403.
+- [ ] Pest: `past_due` → soft-lock; `canceled` → read-only.
+- [ ] Pest: impersonation writes an `activity_logs` row and cannot be initiated by a non-super-admin.
+- [ ] Pest: subdomain resolves to the right tenant; unknown slug → 404.
+- [ ] Manual (Stripe test): subscribe → upgrade → cancel → webhook syncs status.
+
+---
+
+## Phase 10 — Gemini AI Layer
+
+**Status:** ⬜ Not started
+
+**Objective:** AI enrichment that is queued, metered, and always overridable by a human.
+
+**Database & Schema Requirements**
+- `ai_usage_logs` (spec §3.18): restaurant_id, feature enum, model, tokens_in/out,
+  credits_charged, morph ref, **index `(restaurant_id, created_at)`** for monthly metering.
+- No new columns — Phases 2 and 8 already created `calories`, `macros`, `diet_tags`,
+  `description_source`, `calorie_source`, `sentiment`. This is why they were created early.
+
+**Backend Logic & Architecture**
+- `GeminiService` — structured output via `response_schema` (spec §6.1), optional dish photo.
+- Jobs on the **`ai` queue**: `EstimateNutrition`, `GenerateDescription`, `TranslateMenu`,
+  `AnalyzeReviewSentiment`, `GenerateReplyDraft`, `WeeklyInsightDigest`. `retryUntil()` +
+  exponential backoff for 429s.
+- `ChargeAiCredit` — checks `ai_usage_logs` against the plan limit **before dispatch**; exhausted
+  → upgrade prompt, never a silent no-op (guide Round 9 rule 2).
+- **Humans win**: `*_source = 'manual'` is never overwritten by AI (guide Round 9 rule 3).
+- `MenuItemEnriched` broadcast → badge appears live in the editor.
+- Smart upsell: co-occurrence query + Gemini re-rank at the cart.
+- Menu assistant (SSE): **grounded strictly in the tenant's menu JSON**, refuses off-menu topics.
+  Log all prompts/outputs for audit.
+- **Legal:** "AI-estimated · approximate values" disclaimer wherever calories appear. These are
+  estimates, not lab results (spec §6.1) — this is a compliance requirement, not a nicety.
+
+**UI & Styling (daisyUI)**
+- "✨ Generate" `btn-secondary` on the item form → `loading` → value pops in with `MenuItemEnriched`.
+- Calorie `badge` + `tooltip` carrying the disclaimer.
+- Confidence: `badge-success`/`warning`/`error` for high/medium/low.
+- Credits: `progress` bar + `stat` on the owner dashboard; `alert-warning` near the cap.
+- Sentiment dashboard: topic `badge` cloud, trend `stat`, `alert-error` for spiking complaints.
+- Assistant: `chat` bubbles, streaming, gold accent.
+- Upsell at cart: `card-compact` + `btn-primary` "Add for ₹79".
+
+**Validation / Verification Checklist**
+- [ ] Pest: `Http::fake()` Gemini → nutrition parsed into `calories` + `macros`.
+- [ ] Pest: `calorie_source = 'manual'` → AI job leaves the value untouched.
+- [ ] Pest: plan credits exhausted → job not dispatched, upgrade surfaced.
+- [ ] Pest: every AI call writes an `ai_usage_logs` row with token counts.
+- [ ] Pest: 429 from Gemini → retried with backoff, not failed.
+- [ ] Pest: assistant asked an off-menu question → refuses.
+- [ ] Pest: assistant cannot leak another restaurant's menu (grounding is tenant-scoped).
+- [ ] Manual: disclaimer visible everywhere calories render.
+
+---
+
+## Phase 11 — Loyalty, Engagement, Analytics & Production Hardening
+
+**Status:** ⬜ Not started
+
+**Objective:** Retention features, owner intelligence, and a deployment that survives a Saturday
+night service.
+
+**Database & Schema Requirements**
+- `loyalty_accounts` / `loyalty_transactions` (spec §3.17) — phone UNIQUE per restaurant, points,
+  tier, birthday; signed points with `balance_after` for auditability.
+- Reservations/waitlist tables (spec §3.11 extras).
+- `menu_items.stock_count` hooks (column exists from Phase 2).
+
+**Backend Logic & Architecture**
+- Phone/OTP login → loyalty binding; points per ₹, tiers, birthday rewards.
+- Gamification: post-payment scratch card, streaks.
+- WhatsApp Business API: bill delivery, order-ready alerts, win-back campaigns (plan-gated).
+- Analytics: revenue, AOV, table turnover, peak-hour heatmap, top/dead dishes, multi-outlet roll-up.
+- Exports: Excel/CSV/PDF. Bulk menu import (deferred from Phase 2).
+- Auto sold-out at `stock_count = 0`.
+- Voice ordering (Web Speech → Gemini intent) as an **accessibility** option.
+- **Deployment (guide Round 10):** Supervisor for `reverb` + `horizon`, nginx WS proxy on `/app/`,
+  **verify the crontab line is uncommented** — session expiry, reconciliation, and the weekly
+  digest all silently die without it.
+- Horizon alert if the `broadcasts` queue waits >2s — the "bells stopped ringing" alarm.
+- Backups, OWASP top-10 review, DPDP/GDPR export + delete.
+
+**UI & Styling (daisyUI)**
+- Loyalty: `stat` points, tier `badge` (bronze/silver/gold), `progress` to next tier.
+- Scratch card: canvas reveal + `modal` prize.
+- Analytics: `stats` row, chart cards, heatmap grid, `table` leaderboards.
+- Reservations: `calendar`-style grid, `modal` booking.
+- **Narrow `themes: all` to the shipped set** (§0.2) and re-measure the CSS bundle.
+
+**Validation / Verification Checklist**
+- [ ] Pest: points earned on settlement; `balance_after` correct across a transaction chain.
+- [ ] Pest: redemption cannot drive a balance negative.
+- [ ] Pest: tier promotion at the threshold.
+- [ ] Pest: `stock_count` 1 → 0 flips `is_available` and broadcasts.
+- [ ] Pest: GDPR/DPDP export returns all guest data; delete anonymises but preserves invoices
+      (financial records must survive a deletion request).
+- [ ] Manual: `supervisorctl status` → reverb + horizon running; kill each → auto-restart.
+- [ ] Manual: `crontab -l` shows the uncommented `schedule:run` line.
+- [ ] Manual: full happy path (guide Round 11) — scan → order → chapati round → bill → UPI → review.
+- [ ] Manual: menu TTFB **< 300ms** on 4G; board holds 100+ concurrent tables (spec §9).
+- [ ] Production CSS bundle re-measured after narrowing themes.
+
+---
+
+## Open Decisions — resolve before Phase 1
+
+| # | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| 1 | MariaDB 10.4 (EOL, no native JSON) | Upgrade to MariaDB 10.11 LTS / MySQL 8.4 | Phase 1 schema |
+| 2 | Livewire 3 vs 4 | Verify L13 support, then 4 for greenfield | Phases 2, 5, 8 |
+| 3 | Guest menu: Blade+Alpine vs Inertia/React | Blade+Alpine per spec §4.1 (lighter TTFB) | Phase 4 |
+| 4 | Redis on Windows | Memurai or WSL2 | Phase 0 |
+| 5 | `HasUuids` version on L13 | Confirm v7 (index locality) | Phase 1 |
+| 6 | Razorpay subscription driver | Custom; budget the effort | Phase 9 |
+| 7 | Docs served from `public/` | Move or block before go-live | Deployment |
+
+---
+
+*Roadmap v1.0 — derived from `dinesync-documentation.md` v1.0 and `dinesync-developer-guide.md` v1.1.*
