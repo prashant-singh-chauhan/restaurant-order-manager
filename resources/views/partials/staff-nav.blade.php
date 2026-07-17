@@ -8,8 +8,11 @@
     </a>
 </li>
 
+@role('owner')
+    <li><a href="{{ route('menu') }}" @class(['active' => request()->routeIs('menu')])>Menu</a></li>
+@endrole
+
 @hasanyrole('owner|super-admin')
-    <li><a class="pointer-events-none opacity-50">Menu <span class="badge badge-ghost badge-sm">Phase 2</span></a></li>
     <li><a class="pointer-events-none opacity-50">Outlets <span class="badge badge-ghost badge-sm">Phase 1+</span></a></li>
     <li><a class="pointer-events-none opacity-50">Staff <span class="badge badge-ghost badge-sm">Phase 1+</span></a></li>
 @endhasanyrole

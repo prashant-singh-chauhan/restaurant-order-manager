@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\MenuCategory;
+use App\Models\MenuItem;
 use App\Models\Outlet;
 use App\Models\Restaurant;
 use App\Models\User;
+use App\Policies\MenuCategoryPolicy;
+use App\Policies\MenuItemPolicy;
 use App\Policies\OutletPolicy;
 use App\Policies\RestaurantPolicy;
 use App\Policies\UserPolicy;
@@ -32,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Restaurant::class, RestaurantPolicy::class);
         Gate::policy(Outlet::class, OutletPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(MenuCategory::class, MenuCategoryPolicy::class);
+        Gate::policy(MenuItem::class, MenuItemPolicy::class);
 
         // PIN login is a 4-digit secret — brute-forceable in seconds without a
         // throttle. Limit per IP, and per restaurant+PIN, so a shared outlet IP

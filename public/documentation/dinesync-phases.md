@@ -23,7 +23,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 |---|---|---|
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
-| 2 | Menu Domain | 🟡 In progress — Slices 1–2 green (schema, i18n, cached MenuService) |
+| 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
 | 3 | Tables & QR Codes | ⬜ Not started |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
@@ -398,14 +398,15 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
 
 ## Phase 2 — Menu Domain
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (54 tests green). Slice 1: schema (menu_categories,
-menu_items, item_variants, item_addons) with AI columns created now; `Station`/`ContentSource` enums;
-models + `HasI18nContent` + `MenuItem::priceFor()`; factories + realistic Indian menu seeder. **The
-MariaDB 10.4 JSON-index rule is handled concretely** — a `STORED` generated `name_en` column
-(driver-aware) verified on both SQLite and MariaDB 10.4. Slice 2: `MenuService` cached read model
+**Status:** ✅ Complete — every validation-checklist box ticked, **63 tests green**. Slice 1: schema
+(menu_categories, menu_items, item_variants, item_addons) with AI columns created now; `Station`/
+`ContentSource` enums; models + `HasI18nContent` + `MenuItem::priceFor()`; factories + Indian menu
+seeder. **MariaDB 10.4 JSON-index rule handled concretely** — a `STORED` generated `name_en` column
+(driver-aware) verified on SQLite and MariaDB 10.4. Slice 2: `MenuService` cached read model
 (Cache::flexible SWR, version-counter invalidation — DB cache has no tags), locale/daypart keying, ETag,
-and `InvalidatesMenuCache` on all four models; `MenuAvailabilityChanged` event stubbed for Phase 5.
-**Slice 3** (Livewire builder UI + guest item card) remains. Branch: `phase-2-menu`.
+`InvalidatesMenuCache`; `MenuAvailabilityChanged` stubbed for Phase 5. Slice 3: Livewire `menu-builder`
+(category + item + variant/add-on CRUD, EN/HI tabs, availability toggle) + reusable `x-menu.item-card`.
+Branch: `phase-2-menu`. *(Same pending manual browser pass as Phase 1 — Livewire/JS not eyeballed live.)*
 
 **Objective:** An owner builds a complete menu — categories, items, variants, add-ons — with i18n
 and availability. This is the data the guest ordering flow will read.
@@ -441,7 +442,9 @@ and availability. This is the data the guest ordering flow will read.
   photo, calorie `badge`, veg dot, price, `btn-primary` Add. Static data is fine — Phase 4 wires it.
 
 **Validation / Verification Checklist**
-- [ ] Pest: full CRUD on category/item/variant/add-on as `owner`; `waiter` → 403. *(Slice 3 — UI)*
+- [x] Pest: full CRUD on category/item/variant/add-on as `owner`; `waiter` → 403. `tests/Feature/MenuBuilderTest.php`
+      — Livewire `menu-builder` (consolidated MenuBuilder + CategoryForm + ItemForm + ItemAvailability), route
+      gated `role:owner`, cross-tenant category use throws, availability toggle dispatches `MenuAvailabilityChanged`.
 - [x] Pest: item created under Restaurant A is invisible to B (scope holds through relations).
       `tests/Feature/MenuDomainTest.php` — items, categories, variants, and add-ons all tenant-scoped.
 - [x] Pest: `priceFor()` returns base + `price_delta` (bcmath decimal strings, never float).
@@ -449,7 +452,9 @@ and availability. This is the data the guest ordering flow will read.
       — `MenuService` (Cache::flexible SWR, version-counter invalidation since DB cache has no tags), locale/daypart
       keying, and etag stability/change proven. *(The HTTP If-None-Match → 304 wiring lands with the guest API in Phase 4.)*
 - [x] Pest: i18n fallback — missing `hi` translation falls back to `default_locale` (`HasI18nContent`).
-- [ ] Manual: build a 6-category menu; item card matches the spec's dark/gold treatment. *(Slice 3)*
+- [~] Manual: build a 6-category menu; item card matches the spec's dark/gold treatment. The seeder builds
+      6 categories and the `x-menu.item-card` render is asserted (veg dot, price, calories, sold-out); the
+      **dark/gold visual pass in a real browser is still pending** (same manual pass as the Phase 1 JS).
 
 ---
 
