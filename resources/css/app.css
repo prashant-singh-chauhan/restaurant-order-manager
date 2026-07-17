@@ -1,13 +1,91 @@
 @import 'tailwindcss';
 
+/*
+| daisyUI themes
+|--------------------------------------------------------------------------
+| `dinesync` is the brand theme (product spec §8) and the default everywhere.
+| The stock themes below are staff-only conveniences exposed via
+| <x-theme-switcher />. Narrow this list before production — every theme
+| listed here ships in the CSS bundle. See roadmap §0.2.
+*/
 @plugin 'daisyui' {
-    themes: all;
+    themes: dinesync --default --prefersdark, light, dark, cupcake, luxury, caramellatte;
+}
+
+/*
+| The brand theme — the spec's ink/cream/gold palette expressed as daisyUI
+| semantic tokens, so `bg-base-100` / `btn-primary` render the design system
+| without bespoke classes.
+*/
+@plugin 'daisyui/theme' {
+    name: 'dinesync';
+    default: true;
+    prefersdark: true;
+    color-scheme: dark;
+
+    /* Surfaces — ink */
+    --color-base-100: #0b0b0d;
+    --color-base-200: #121216;
+    --color-base-300: #1a1a20;
+    --color-base-content: #d8d4cb;
+
+    /* Brand accent — warm gold */
+    --color-primary: #e0a83e;
+    --color-primary-content: #050505;
+    --color-secondary: #b9862b;
+    --color-secondary-content: #f7f5f0;
+    --color-accent: #f5d489;
+    --color-accent-content: #050505;
+
+    --color-neutral: #26262e;
+    --color-neutral-content: #d8d4cb;
+
+    /* Order/item status — mirrors the KDS + guest timeline states */
+    --color-info: #60a5fa; /* preparing */
+    --color-info-content: #050505;
+    --color-success: #4ade9e; /* ready / paid */
+    --color-success-content: #050505;
+    --color-warning: #fbbf24; /* pending */
+    --color-warning-content: #050505;
+    --color-error: #fb7185; /* rejected / danger */
+    --color-error-content: #050505;
+
+    --radius-selector: 0.5rem;
+    --radius-field: 0.5rem;
+    --radius-box: 1.25rem;
+    --border: 1px;
+    --depth: 0;
+    --noise: 0;
 }
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
+/*
+| Raw design tokens from spec §8.2 that have no daisyUI equivalent.
+| Prefer daisyUI semantic classes; reach for these only for bespoke treatments.
+*/
 @theme {
+    --color-ink-950: #050505;
+    --color-ink-900: #0b0b0d;
+    --color-ink-800: #121216;
+    --color-ink-700: #1a1a20;
+    --color-ink-600: #26262e;
+
+    --color-cream-50: #f7f5f0;
+    --color-cream-200: #d8d4cb;
+    --color-cream-400: #9b978d;
+
+    --color-gold-300: #f5d489;
+    --color-gold-400: #ecbf62;
+    --color-gold-500: #e0a83e;
+    --color-gold-600: #b9862b;
+
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    /* Spec §8.2 calls for Clash Display; not yet licensed/loaded — see Phase 0 notes. */
+    --font-display: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+    --radius-card: 1.25rem;
+    --shadow-glow: 0 0 24px 0 rgb(224 168 62 / 0.18);
 }
