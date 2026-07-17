@@ -26,6 +26,8 @@ Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->
 Route::middleware(['auth', 'active.restaurant'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+    Route::view('/onboarding', 'onboarding')->middleware('role:owner')->name('onboarding');
+
     Route::view('/owner', 'dashboards.owner')->middleware('role:owner')->name('dashboard.owner');
     Route::view('/reception', 'dashboards.reception')->middleware('role:receptionist')->name('dashboard.reception');
     Route::view('/kitchen', 'dashboards.kitchen')->middleware('role:kitchen')->name('dashboard.kitchen');

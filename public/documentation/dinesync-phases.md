@@ -22,7 +22,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
-| 1 | Tenancy, Identity & Auth | 🟡 In progress — checklist green (39 tests); onboarding wizard deferred |
+| 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
 | 2 | Menu Domain | ⬜ Not started |
 | 3 | Tables & QR Codes | ⬜ Not started |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
@@ -334,11 +334,12 @@ single domain table exists. This phase de-risks the environment, nothing more.
 
 ## Phase 1 — Tenancy, Identity & Auth
 
-**Status:** 🟡 In progress — **Slices 1–3 done; every validation-checklist box is ticked (39 tests green).**
-Slice 1: schema + `HasPublicUuid`/`BelongsToRestaurant`/`RestaurantScope` + models/factories/seeders.
-Slice 2: policies + `EnsureActiveRestaurant` + `pin-login` limiter. Slice 3: session login (`laravel/ui`
-`LoginController`), throttled PIN login, per-role dashboards, staff shell. **Only the owner onboarding
-wizard remains** (deferred by agreement). Flip to ✅ when it lands. Branch: `phase-1-tenancy`.
+**Status:** ✅ Complete — every validation-checklist box ticked, **42 tests green**. Slice 1: schema +
+`HasPublicUuid`/`BelongsToRestaurant`/`RestaurantScope` + models/factories/seeders. Slice 2: policies +
+`EnsureActiveRestaurant` + `pin-login` limiter. Slice 3: session login (`laravel/ui` `LoginController`),
+throttled PIN login, per-role dashboards, staff shell. Follow-on: owner onboarding wizard (Livewire 4
+SFC). Branch: `phase-1-tenancy`. *(Not verified in a real browser — the PIN-pad and wizard client JS
+should get a manual `composer run dev` pass before Phase 2 leans on them.)*
 
 **Objective:** A restaurant, its outlets, and its staff exist, with role-based auth and airtight
 tenant isolation. Isolation is proven by test here — every later phase inherits that guarantee.
@@ -373,8 +374,9 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
   (`min-h-14` keypad, inline vanilla JS — plain Blade, no Alpine assumed).
 - Staff shell: `drawer` sidebar + role-conditional nav. ✅ `partials/staff-nav.blade.php` + 5 role dashboards
   on the Phase 0 `staff` layout. (`avatar`+`dropdown` user menu is light polish, folded into a later pass.)
-- Owner onboarding wizard: daisyUI `steps` — profile → outlet → hours. ⬜ **Deferred by agreement** to a
-  follow-on (auth core prioritised so the validation checklist could close). Only remaining Phase 1 item.
+- Owner onboarding wizard: daisyUI `steps` — profile → outlet → hours. ✅ Livewire 4 SFC
+  `⚡owner-onboarding` (first Livewire component; project config = SFC + ⚡ emoji), embedded in
+  `onboarding.blade.php` on the staff shell, with a "complete setup" CTA on the owner dashboard.
 
 **Validation / Verification Checklist**
 - [x] Pest: staff of Restaurant A querying Restaurant B's model → **0 rows** (global scope).

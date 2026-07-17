@@ -3,6 +3,13 @@
         @include('partials.staff-nav')
     </x-slot:nav>
 
+    @unless (data_get(auth()->user()->restaurant->settings, 'onboarding_completed_at'))
+        <div role="alert" class="alert alert-info mb-4">
+            <span>Finish setting up your restaurant to get the most out of DineSync.</span>
+            <a href="{{ route('onboarding') }}" class="btn btn-sm btn-primary">Complete setup</a>
+        </div>
+    @endunless
+
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div class="card bg-base-200">
             <div class="card-body">
