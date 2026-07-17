@@ -2,19 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CreateTablesInBulk;
 use App\Models\Outlet;
 use App\Models\Table;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class TableController extends Controller
 {
     /**
-     * Create a contiguous run of tables in one action — "T-01" … "T-20". Names
-     * are zero-padded to the width of the highest number so they sort naturally.
+     * Create a contiguous run of tables in one action — "T-01" … "T-20".
      */
-    public function bulkStore(Request $request): RedirectResponse
+    public function bulkStore(Request $request, CreateTablesInBulk $action): RedirectResponse
     {
         $this->authorize('create', Table::class);
 
@@ -29,21 +28,15 @@ class TableController extends Controller
 
         // Scoped find → the outlet must belong to this tenant.
         $outlet = Outlet::findOrFail($validated['outlet_id']);
-        $width = strlen((string) $validated['to']);
 
-        DB::transaction(function () use ($validated, $outlet, $width) {
-            for ($number = $validated['from']; $number <= $validated['to']; $number++) {
-                Table::create([
-                    'outlet_id' => $outlet->id,
-                    'name' => $validated['prefix'].str_pad((string) $number, $width, '0', STR_PAD_LEFT),
-                    'zone' => $validated['zone'],
-                    'seats' => $validated['seats'],
-                    'sort_order' => $number,
-                ]);
-            }
-        });
-
-        $count = $validated['to'] - $validated['from'] + 1;
+        $count = $action->handle(
+            $outlet,
+            $validated['prefix'],
+            $validated['from'],
+            $validated['to'],
+            $validated['zone'] ?? null,
+            $validated['seats'],
+        );
 
         return back()->with('status', "{$count} tables created.");
     }

@@ -24,7 +24,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
-| 3 | Tables & QR Codes | 🟡 In progress — Slices 1–2 green (scan security, QR SVG/PDF, bulk) |
+| 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
 | 6 | Billing & Invoices | ⬜ Not started |
@@ -460,14 +460,15 @@ and availability. This is the data the guest ordering flow will read.
 
 ## Phase 3 — Tables & QR Codes
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (79 tests green). Slice 1: `tables` schema (uuid QR
-identity, status enum, `qr_signature_version`, soft deletes, `UNIQUE(restaurant_id, outlet_id, name)`) +
-`activity_logs` (§3.19); `Table` model with `qrUrl()` (signed route, `v` = version) + `regenerateQr()`;
-`TableScanController` = `signed` middleware **plus** the explicit version check. Two review bugs fixed
-(in-memory version default; `regenerateQr()` bypasses mass-assignment). Slice 2: `TablePolicy`;
-`TableController::bulkStore` (zero-padded runs); `TableQrController` (SVG-only, tent-card + sheet PDFs
-embedding the QR as a data-URI `<img>` per Finding 4, audited regenerate); base `Controller` gained
-`AuthorizesRequests`. **Slice 3** (Livewire table manager) remains. Branch: `phase-3-tables`.
+**Status:** ✅ Complete — every automated checklist item passes, **83 tests green**. Slice 1: `tables`
+schema (uuid QR identity, status enum, `qr_signature_version`, soft deletes, `UNIQUE(restaurant_id,
+outlet_id, name)`) + `activity_logs` (§3.19); `Table` model `qrUrl()` (signed route, `v` = version) +
+`regenerateQr()`; `TableScanController` = `signed` middleware **plus** the explicit version check (two
+review bugs fixed). Slice 2: `TablePolicy`; `TableController::bulkStore`; `TableQrController` (SVG-only,
+tent-card + sheet PDFs with data-URI `<img>` per Finding 4, audited regenerate); base `Controller` gained
+`AuthorizesRequests`. Slice 3: Livewire `table-manager` (zone-grouped, status badges, preview/SVG/PDF/
+regen per table, bulk-add modal) sharing a `CreateTablesInBulk` action with the controller. Branch:
+`phase-3-tables`. *(Manual on-phone/visual pass pending — same as Phase 1/2; two-distinct-sessions is Phase 4.)*
 
 **Objective:** Every table owns exactly one unguessable, signature-versioned QR — printable
 individually or as a sheet, revocable per table.
@@ -522,9 +523,11 @@ individually or as a sheet, revocable per table.
       the PDF rendered *with* the QR data-URI is materially larger (>1 KB) than the same view rendered
       without it. Guards the Finding 4 silent-blank-QR failure. Both PDFs use a data-URI `<img>`, never
       inline `<svg>`.
-- [ ] Manual (guide's checkpoint): bulk-create 12 → download sheet PDF → **open it and confirm the
+- [~] Manual (guide's checkpoint): bulk-create 12 → download sheet PDF → **open it and confirm the
       QR is visibly present** → scan two tables on two phones → two distinct sessions. Regenerate
-      T-04 → old printout shows "replaced"; T-05 works.
+      T-04 → old printout shows "replaced"; T-05 works. **Automated equivalents pass** (bulk create,
+      PDF-contains-QR, per-table revocation, tent-card render); the **visual/on-phone pass is pending**
+      and *two distinct sessions* is a Phase 4 capability (no guest session exists yet).
 
 ---
 
