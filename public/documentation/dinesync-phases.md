@@ -172,9 +172,10 @@ admin rights on the dev machine). Branch: `phase-0-foundation`.
 **Objective:** Every runtime dependency installed, booting, and verified on Windows *before* a
 single domain table exists. This phase de-risks the environment, nothing more.
 
-> **Phase 0 earned its keep.** Three assumptions in the source docs proved false on this machine —
-> Horizon cannot run on Windows at all, no Redis server exists, and QR PNG export is broken.
-> Each would have surfaced mid-feature in Phases 3, 5, or 11. See Findings below.
+> **Phase 0 earned its keep.** Four assumptions in the source docs proved false on this machine —
+> Horizon cannot run on Windows at all, no Redis server exists, QR PNG export is impossible
+> (now resolved: SVG-only), and dompdf silently drops the inline SVG the guide's tent card
+> depends on. Each would have surfaced mid-feature in Phases 3, 5, or 11. See Findings below.
 
 **Database & Schema Requirements**
 - No domain tables yet.
@@ -220,20 +221,32 @@ single domain table exists. This phase de-risks the environment, nothing more.
    **Reverb itself does not need Redis** (single-node), so realtime work in Phase 5 is not
    blocked — only queue throughput and Horizon are.
 
-3. **QR PNG export is broken — affects Phase 3.** `simple-qrcode`'s PNG backend requires
-   `imagick`, which is not installed; `gd` is present but unused by that library. Verified:
-   SVG generates fine (2,435 bytes), PNG throws *"You need to install the imagick extension"*.
-   Phase 3 promises per-table PNG download. Options: enable `imagick`, or switch to
-   `endroid/qr-code` (actively maintained, renders PNG via `gd`). Note `simple-qrcode` 4.2.0
-   is itself effectively unmaintained — the spec (§4.1) already offers `bacon/bacon-qr-code`
-   as an alternative, and it is already installed as a transitive dependency.
+3. **QR is SVG-only — PNG dropped (decided 17 Jul 2026).** `simple-qrcode`'s PNG backend requires
+   `imagick`, which is not installed; `gd` is present but unused by that library. Verified: SVG
+   generates fine (2,435 bytes), PNG throws *"You need to install the imagick extension"*.
+   **Decision: ship SVG only.** This aligns with spec §4.1 ("SVG output for print quality") and is
+   strictly better for tent cards — vector scales to any size without pixelation, and no new
+   dependency or PHP extension is needed. Phase 3's "Download PNG" action is removed.
 
-4. **Livewire 4 confirmed** — 4.3.3 declares `illuminate/support ^13.0`. Open decision #2 closed.
+4. **dompdf silently drops inline `<svg>` — use a data-URI `<img>` instead.** This is a trap in
+   the developer guide: Round 4.2's `tentCard` passes `qrSvg` into a Blade view for inlining,
+   which **renders a blank tent card**. Verified by inspecting the PDF content streams:
 
-5. **`HasUuids` already emits UUIDv7** on Laravel 13 (`newUniqueId()` returns `Str::uuid7()`;
+   | Approach | Content stream | Vector ops | Result |
+   |---|---|---|---|
+   | `{!! $qrSvg !!}` (inline `<svg>`) | 70 bytes | 0 | ❌ QR silently missing |
+   | `<img src="data:image/svg+xml;base64,…">` | 13,093 bytes | 777 `l`, 33 `m`/`h` | ✅ true vectors |
+
+   Phase 3 must base64 the SVG into an `<img>` for both `pdf.tent-card` and `pdf.qr-sheet`. The
+   failure mode is silent — a blank QR, not an exception — so the Phase 3 checklist asserts on
+   rendered PDF content, not just a 200 response.
+
+5. **Livewire 4 confirmed** — 4.3.3 declares `illuminate/support ^13.0`. Open decision #2 closed.
+
+6. **`HasUuids` already emits UUIDv7** on Laravel 13 (`newUniqueId()` returns `Str::uuid7()`;
    `HasVersion4Uuids` exists to opt out). Open decision #5 closed — no extra work in Phase 1.
 
-6. **`install:broadcasting` left a duplicate `BROADCAST_CONNECTION`** in `.env` (`log` at 36,
+7. **`install:broadcasting` left a duplicate `BROADCAST_CONNECTION`** in `.env` (`log` at 36,
    `reverb` at 80). The later wins, but the stale line was removed. It also never touched
    `.env.example` — Reverb/Gemini keys were added there by hand so a fresh clone can boot.
 
@@ -364,13 +377,23 @@ individually or as a sheet, revocable per table.
 - `TableScanController` — `signed` middleware **plus** the explicit `v` comparison
   (guide §4.2). The signature alone does not catch a rotated QR; without the `v` check,
   regeneration is silently a no-op.
-- `TableQrController`: `svg`, `png`, `tentCard` (4×6 PDF), `sheet` (all tables), `regenerate`.
+- `TableQrController`: `svg`, ~~`png`~~, `tentCard` (4×6 PDF), `sheet` (all tables), `regenerate`.
+  **SVG only** — PNG dropped in Phase 0 (Finding 3); drop the `qr.png` route from guide Round 4.2.
+- **PDF views must embed the QR as a data-URI `<img>`, never inline `<svg>`** — dompdf drops
+  inline SVG silently and yields a blank tent card (Phase 0 Finding 4):
+  ```php
+  $qrImg = 'data:image/svg+xml;base64,'.base64_encode(
+      QrCode::format('svg')->size(420)->margin(1)->generate($table->qrUrl())
+  );
+  // pdf.tent-card:  <img src="{{ $qrImg }}" width="300">
+  ```
+  Inlining the SVG *in the browser* (the Preview modal) is fine — this constraint is dompdf-only.
 - `TableController::bulkStore` — "T-01…T-20" in one action.
 - `TablePolicy`; `activity_log('table.qr_regenerated')` on rotation.
 - Blade PDF views: `pdf.tent-card`, `pdf.qr-sheet`.
 
 **UI & Styling (daisyUI)**
-- Table manager: daisyUI `table`, QR column with `btn-group` (Preview / PNG / SVG / PDF / Regen).
+- Table manager: daisyUI `table`, QR column with `btn-group` (Preview / SVG / PDF / Regen).
 - Preview: `modal` with the SVG + signed URL.
 - Regenerate: `modal` confirm — copy must be blunt that printed QRs die.
 - Bulk create: `modal` form (prefix, from, to, zone, seats) + `alert-info` preview of names.
@@ -384,8 +407,14 @@ individually or as a sheet, revocable per table.
 - [ ] Pest: regenerating T-04 does **not** affect T-05 (per-table revocation).
 - [ ] Pest: `bulkStore` 1→20 creates 20 rows, 20 distinct UUIDs, correct zero-padded names.
 - [ ] Pest: duplicate table name in the same outlet → validation error.
-- [ ] Manual (guide's checkpoint): bulk-create 12 → download sheet PDF → scan two tables on two
-      phones → two distinct sessions. Regenerate T-04 → old printout shows "replaced"; T-05 works.
+- [ ] Pest: `qr.svg` returns `image/svg+xml` and the payload contains the signed scan URL.
+- [ ] **Pest: the tent-card PDF actually contains the QR** — assert on rendered content, not a 200.
+      A blank QR is a *silent* failure (Finding 4). Cheapest reliable assertion: the PDF is
+      materially larger than the same view rendered without the QR, or its decompressed content
+      stream contains vector path ops (`l`/`m`). Same for `qr-sheet.pdf` across N tables.
+- [ ] Manual (guide's checkpoint): bulk-create 12 → download sheet PDF → **open it and confirm the
+      QR is visibly present** → scan two tables on two phones → two distinct sessions. Regenerate
+      T-04 → old printout shows "replaced"; T-05 works.
 
 ---
 
@@ -790,7 +819,7 @@ night service.
 | 5 | `HasUuids` version on L13 | **v7 already** — `Str::uuid7()`, no work needed | Phase 1 | ✅ Closed (Phase 0) |
 | 6 | Razorpay subscription driver | Custom; budget the effort | Phase 9 | ⬜ Open |
 | 7 | Docs served from `public/` | Move or block before go-live | Deployment | ⬜ Open |
-| 8 | **QR PNG needs `imagick`** (Phase 0 Finding 3) | Enable `imagick`, or swap to `endroid/qr-code` (uses `gd`) | Phase 3 | ⛔ **Open — needs you** |
+| 8 | **QR PNG needs `imagick`** (Phase 0 Finding 3) | **SVG only** — no PNG, no imagick, no new dependency | Phase 3 | ✅ Closed 17 Jul (SVG-only) |
 | 9 | **Horizon is Linux-only** (Phase 0 Finding 1) | Accept: `queue:work` locally, Horizon on the VPS | Phase 11 | ✅ Closed (accepted) |
 
 ---
