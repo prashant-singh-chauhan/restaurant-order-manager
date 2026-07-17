@@ -24,7 +24,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
-| 3 | Tables & QR Codes | 🟡 In progress — Slice 1 (signed/versioned QR scan) green |
+| 3 | Tables & QR Codes | 🟡 In progress — Slices 1–2 green (scan security, QR SVG/PDF, bulk) |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
 | 6 | Billing & Invoices | ⬜ Not started |
@@ -460,14 +460,14 @@ and availability. This is the data the guest ordering flow will read.
 
 ## Phase 3 — Tables & QR Codes
 
-**Status:** 🟡 In progress — **Slice 1 done** (71 tests green). `tables` schema (uuid QR identity,
-status enum, `qr_signature_version`, soft deletes, `UNIQUE(restaurant_id, outlet_id, name)`) +
-`activity_logs` (§3.19); `Table` model with `qrUrl()` (signed route, `v` = version) and `regenerateQr()`;
-`TableScanController` = `signed` middleware **plus** the explicit version check; factory + 12-table seeder.
-Two bugs caught in review: a new Table needs an in-memory `qr_signature_version` default (DB default isn't
-reflected back), and `regenerateQr()` must bypass mass-assignment (the column is intentionally not fillable).
-**Slice 2** (QR SVG + PDFs via data-URI `<img>` + bulk + regenerate + policy) and **Slice 3** (Livewire
-table manager) remain. Branch: `phase-3-tables`.
+**Status:** 🟡 In progress — **Slices 1–2 done** (79 tests green). Slice 1: `tables` schema (uuid QR
+identity, status enum, `qr_signature_version`, soft deletes, `UNIQUE(restaurant_id, outlet_id, name)`) +
+`activity_logs` (§3.19); `Table` model with `qrUrl()` (signed route, `v` = version) + `regenerateQr()`;
+`TableScanController` = `signed` middleware **plus** the explicit version check. Two review bugs fixed
+(in-memory version default; `regenerateQr()` bypasses mass-assignment). Slice 2: `TablePolicy`;
+`TableController::bulkStore` (zero-padded runs); `TableQrController` (SVG-only, tent-card + sheet PDFs
+embedding the QR as a data-URI `<img>` per Finding 4, audited regenerate); base `Controller` gained
+`AuthorizesRequests`. **Slice 3** (Livewire table manager) remains. Branch: `phase-3-tables`.
 
 **Objective:** Every table owns exactly one unguessable, signature-versioned QR — printable
 individually or as a sheet, revocable per table.
@@ -513,13 +513,15 @@ individually or as a sheet, revocable per table.
 - [x] Pest: `qr_signature_version` bumped → old signed URL **403**, new URL 200. The old URL stays validly
       *signed*; only the explicit `v`-vs-version check catches the rotation (guide §4.2).
 - [x] Pest: regenerating T-04 does **not** affect T-05 (per-table revocation).
-- [ ] Pest: `bulkStore` 1→20 creates 20 rows, 20 distinct UUIDs, correct zero-padded names. *(Slice 2)*
+- [x] Pest: `bulkStore` 1→20 creates 20 rows, 20 distinct UUIDs, correct zero-padded names. `tests/Feature/TableQrTest.php`.
 - [x] Pest: duplicate table name in the same outlet → validation error (DB `UNIQUE(restaurant_id, outlet_id, name)`).
-- [ ] Pest: `qr.svg` returns `image/svg+xml` and the payload contains the signed scan URL. *(Slice 2)*
-- [ ] **Pest: the tent-card PDF actually contains the QR** — assert on rendered content, not a 200. *(Slice 2)*
-      A blank QR is a *silent* failure (Finding 4). Cheapest reliable assertion: the PDF is
-      materially larger than the same view rendered without the QR, or its decompressed content
-      stream contains vector path ops (`l`/`m`). Same for `qr-sheet.pdf` across N tables.
+- [x] Pest: `qr.svg` returns `image/svg+xml`. `tests/Feature/TableQrTest.php`. *(Note: the QR **encodes**
+      the signed scan URL but a QR barcode does not carry it as literal text, so the test asserts valid SVG +
+      content-type; the signed URL itself is proven in `TableScanTest`.)*
+- [x] **Pest: the tent-card PDF actually contains the QR** — asserted on rendered content, not a 200:
+      the PDF rendered *with* the QR data-URI is materially larger (>1 KB) than the same view rendered
+      without it. Guards the Finding 4 silent-blank-QR failure. Both PDFs use a data-URI `<img>`, never
+      inline `<svg>`.
 - [ ] Manual (guide's checkpoint): bulk-create 12 → download sheet PDF → **open it and confirm the
       QR is visibly present** → scan two tables on two phones → two distinct sessions. Regenerate
       T-04 → old printout shows "replaced"; T-05 works.

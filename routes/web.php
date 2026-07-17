@@ -3,6 +3,8 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\TableController;
+use App\Http\Controllers\TableQrController;
 use App\Http\Controllers\TableScanController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +35,15 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
 
     Route::view('/onboarding', 'onboarding')->middleware('role:owner')->name('onboarding');
     Route::view('/menu', 'menu')->middleware('role:owner')->name('menu');
+
+    Route::middleware('role:owner')->group(function () {
+        Route::view('/tables', 'tables')->name('tables');
+        Route::post('/tables/bulk', [TableController::class, 'bulkStore'])->name('tables.bulk');
+        Route::get('/tables/qr-sheet.pdf', [TableQrController::class, 'sheet'])->name('tables.qr.sheet');
+        Route::get('/tables/{table}/qr.svg', [TableQrController::class, 'svg'])->name('tables.qr.svg');
+        Route::get('/tables/{table}/tent-card.pdf', [TableQrController::class, 'tentCard'])->name('tables.qr.tent');
+        Route::post('/tables/{table}/regenerate', [TableQrController::class, 'regenerate'])->name('tables.qr.regenerate');
+    });
 
     Route::view('/owner', 'dashboards.owner')->middleware('role:owner')->name('dashboard.owner');
     Route::view('/reception', 'dashboards.reception')->middleware('role:receptionist')->name('dashboard.reception');

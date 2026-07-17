@@ -6,11 +6,13 @@ use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
 use App\Models\Restaurant;
+use App\Models\Table;
 use App\Models\User;
 use App\Policies\MenuCategoryPolicy;
 use App\Policies\MenuItemPolicy;
 use App\Policies\OutletPolicy;
 use App\Policies\RestaurantPolicy;
+use App\Policies\TablePolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -38,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(MenuCategory::class, MenuCategoryPolicy::class);
         Gate::policy(MenuItem::class, MenuItemPolicy::class);
+        Gate::policy(Table::class, TablePolicy::class);
 
         // PIN login is a 4-digit secret — brute-forceable in seconds without a
         // throttle. Limit per IP, and per restaurant+PIN, so a shared outlet IP
