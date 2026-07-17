@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             PlanSeeder::class,
             DemoRestaurantSeeder::class,
             MenuSeeder::class,
+            TableSeeder::class,
         ]);
     }
 }

@@ -3,11 +3,16 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\TableScanController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+// Guest QR scan. `signed` proves the URL is untampered; the controller's version
+// check proves the QR has not been rotated. Bound by the table's public UUID.
+Route::get('/t/{table}', [TableScanController::class, 'scan'])->middleware('signed')->name('table.scan');
 
 // Guest auth surfaces. Middleware lives on the routes (Laravel 13 removed the
 // controller-constructor middleware method).

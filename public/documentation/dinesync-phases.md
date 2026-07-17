@@ -24,7 +24,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
-| 3 | Tables & QR Codes | ⬜ Not started |
+| 3 | Tables & QR Codes | 🟡 In progress — Slice 1 (signed/versioned QR scan) green |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
 | 6 | Billing & Invoices | ⬜ Not started |
@@ -460,7 +460,14 @@ and availability. This is the data the guest ordering flow will read.
 
 ## Phase 3 — Tables & QR Codes
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (71 tests green). `tables` schema (uuid QR identity,
+status enum, `qr_signature_version`, soft deletes, `UNIQUE(restaurant_id, outlet_id, name)`) +
+`activity_logs` (§3.19); `Table` model with `qrUrl()` (signed route, `v` = version) and `regenerateQr()`;
+`TableScanController` = `signed` middleware **plus** the explicit version check; factory + 12-table seeder.
+Two bugs caught in review: a new Table needs an in-memory `qr_signature_version` default (DB default isn't
+reflected back), and `regenerateQr()` must bypass mass-assignment (the column is intentionally not fillable).
+**Slice 2** (QR SVG + PDFs via data-URI `<img>` + bulk + regenerate + policy) and **Slice 3** (Livewire
+table manager) remain. Branch: `phase-3-tables`.
 
 **Objective:** Every table owns exactly one unguessable, signature-versioned QR — printable
 individually or as a sheet, revocable per table.
@@ -502,13 +509,14 @@ individually or as a sheet, revocable per table.
 - Zone grouping: `divider` + responsive grid.
 
 **Validation / Verification Checklist**
-- [ ] Pest: unsigned or tampered `/t/{uuid}` → **403**.
-- [ ] Pest: `qr_signature_version` bumped → old signed URL **403**, new URL 200.
-- [ ] Pest: regenerating T-04 does **not** affect T-05 (per-table revocation).
-- [ ] Pest: `bulkStore` 1→20 creates 20 rows, 20 distinct UUIDs, correct zero-padded names.
-- [ ] Pest: duplicate table name in the same outlet → validation error.
-- [ ] Pest: `qr.svg` returns `image/svg+xml` and the payload contains the signed scan URL.
-- [ ] **Pest: the tent-card PDF actually contains the QR** — assert on rendered content, not a 200.
+- [x] Pest: unsigned or tampered `/t/{uuid}` → **403**. `tests/Feature/TableScanTest.php`.
+- [x] Pest: `qr_signature_version` bumped → old signed URL **403**, new URL 200. The old URL stays validly
+      *signed*; only the explicit `v`-vs-version check catches the rotation (guide §4.2).
+- [x] Pest: regenerating T-04 does **not** affect T-05 (per-table revocation).
+- [ ] Pest: `bulkStore` 1→20 creates 20 rows, 20 distinct UUIDs, correct zero-padded names. *(Slice 2)*
+- [x] Pest: duplicate table name in the same outlet → validation error (DB `UNIQUE(restaurant_id, outlet_id, name)`).
+- [ ] Pest: `qr.svg` returns `image/svg+xml` and the payload contains the signed scan URL. *(Slice 2)*
+- [ ] **Pest: the tent-card PDF actually contains the QR** — assert on rendered content, not a 200. *(Slice 2)*
       A blank QR is a *silent* failure (Finding 4). Cheapest reliable assertion: the PDF is
       materially larger than the same view rendered without the QR, or its decompressed content
       stream contains vector path ops (`l`/`m`). Same for `qr-sheet.pdf` across N tables.
