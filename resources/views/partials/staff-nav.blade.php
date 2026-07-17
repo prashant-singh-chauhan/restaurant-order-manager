@@ -1,0 +1,38 @@
+@php($user = auth()->user())
+
+<li class="menu-title">{{ $user->name }}</li>
+
+<li>
+    <a href="{{ route('dashboard') }}" @class(['active' => request()->routeIs('dashboard*')])>
+        Dashboard
+    </a>
+</li>
+
+@hasanyrole('owner|super-admin')
+    <li><a class="pointer-events-none opacity-50">Menu <span class="badge badge-ghost badge-sm">Phase 2</span></a></li>
+    <li><a class="pointer-events-none opacity-50">Outlets <span class="badge badge-ghost badge-sm">Phase 1+</span></a></li>
+    <li><a class="pointer-events-none opacity-50">Staff <span class="badge badge-ghost badge-sm">Phase 1+</span></a></li>
+@endhasanyrole
+
+@role('receptionist')
+    <li><a class="pointer-events-none opacity-50">Reception board <span class="badge badge-ghost badge-sm">Phase 5</span></a></li>
+@endrole
+
+@role('kitchen')
+    <li><a class="pointer-events-none opacity-50">Kitchen display <span class="badge badge-ghost badge-sm">Phase 5</span></a></li>
+@endrole
+
+@role('waiter')
+    <li><a class="pointer-events-none opacity-50">My zone <span class="badge badge-ghost badge-sm">Phase 8</span></a></li>
+@endrole
+
+@role('super-admin')
+    <li><a class="pointer-events-none opacity-50">Tenants <span class="badge badge-ghost badge-sm">Phase 9</span></a></li>
+@endrole
+
+<li class="mt-6">
+    <form method="POST" action="{{ route('logout') }}">
+        @csrf
+        <button type="submit" class="w-full text-left text-error">Sign out</button>
+    </form>
+</li>

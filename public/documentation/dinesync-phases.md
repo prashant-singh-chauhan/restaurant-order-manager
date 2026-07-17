@@ -22,7 +22,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
-| 1 | Tenancy, Identity & Auth | 🟡 In progress — Slice 1 (schema + tenancy) green |
+| 1 | Tenancy, Identity & Auth | 🟡 In progress — checklist green (39 tests); onboarding wizard deferred |
 | 2 | Menu Domain | ⬜ Not started |
 | 3 | Tables & QR Codes | ⬜ Not started |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
@@ -334,12 +334,11 @@ single domain table exists. This phase de-risks the environment, nothing more.
 
 ## Phase 1 — Tenancy, Identity & Auth
 
-**Status:** 🟡 In progress — **Slices 1–2 done.** Slice 1: schema (plans/restaurants/outlets + users
-extension), `HasPublicUuid` + `BelongsToRestaurant`/`RestaurantScope`, models/factories/seeders.
-Slice 2: `RestaurantPolicy`/`OutletPolicy`/`UserPolicy` (registered in `AppServiceProvider`),
-`EnsureActiveRestaurant` kill-switch middleware, and the `pin-login` rate limiter. **25 tests green.**
-**Slice 3 remains:** login card, PIN pad (wires the throttle), staff shell, onboarding wizard.
-Branch: `phase-1-tenancy`.
+**Status:** 🟡 In progress — **Slices 1–3 done; every validation-checklist box is ticked (39 tests green).**
+Slice 1: schema + `HasPublicUuid`/`BelongsToRestaurant`/`RestaurantScope` + models/factories/seeders.
+Slice 2: policies + `EnsureActiveRestaurant` + `pin-login` limiter. Slice 3: session login (`laravel/ui`
+`LoginController`), throttled PIN login, per-role dashboards, staff shell. **Only the owner onboarding
+wizard remains** (deferred by agreement). Flip to ✅ when it lands. Branch: `phase-1-tenancy`.
 
 **Objective:** A restaurant, its outlets, and its staff exist, with role-based auth and airtight
 tenant isolation. Isolation is proven by test here — every later phase inherits that guarantee.
@@ -368,10 +367,14 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
 - `EnsureActiveRestaurant` middleware (super-admin kill switch via `is_active`).
 
 **UI & Styling (daisyUI)**
-- Login: daisyUI `card` on ink background, `input`, `btn-primary` gold, `alert-error` on failure.
-- PIN pad: 44px+ touch targets (spec §8 accessibility), `btn btn-lg` grid.
-- Staff shell: `drawer` sidebar, `avatar` + `dropdown` user menu, role-conditional nav.
-- Owner onboarding wizard: daisyUI `steps` — profile → outlet → hours.
+- Login: daisyUI `card`, `input`, `btn-primary` gold, `alert-error` on failure. ✅ Auth via `laravel/ui`
+  `LoginController` (session) — controllers/routes only, styled with daisyUI, not the Bootstrap preset.
+- PIN pad: 44px+ touch targets (spec §8 accessibility), `btn btn-lg` grid. ✅ `auth/pin.blade.php`
+  (`min-h-14` keypad, inline vanilla JS — plain Blade, no Alpine assumed).
+- Staff shell: `drawer` sidebar + role-conditional nav. ✅ `partials/staff-nav.blade.php` + 5 role dashboards
+  on the Phase 0 `staff` layout. (`avatar`+`dropdown` user menu is light polish, folded into a later pass.)
+- Owner onboarding wizard: daisyUI `steps` — profile → outlet → hours. ⬜ **Deferred by agreement** to a
+  follow-on (auth core prioritised so the validation checklist could close). Only remaining Phase 1 item.
 
 **Validation / Verification Checklist**
 - [x] Pest: staff of Restaurant A querying Restaurant B's model → **0 rows** (global scope).
@@ -380,9 +383,10 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
       + `ActiveRestaurantMiddlewareTest.php`. **Defense-in-depth nuance:** the tenant root (`Restaurant`,
       unscoped) returns **403** via policy; a *scoped* model (`Outlet`) returns **404** first — the global
       scope hides its existence before the policy runs. Both block cross-tenant access; 404 discloses less.
-- [ ] Pest: each of the 5 roles reaches its own dashboard and is blocked from the other four. *(Slice 3)*
-- [ ] Pest: PIN login throttled after N attempts. *(Slice 3 — the `pin-login` rate limiter is defined in
-      `AppServiceProvider`; the throttle is wired to the PIN login surface with the UI.)*
+- [x] Pest: each of the 5 roles reaches its own dashboard and is blocked from the other four.
+      `tests/Feature/RoleDashboardAccessTest.php` (role middleware; super-admin has no role bypass here).
+- [x] Pest: PIN login throttled after N attempts. `tests/Feature/PinLoginTest.php` — 6th attempt on the
+      same restaurant+PIN → 429 (`pin-login` limiter in `AppServiceProvider`, wired via `throttle:pin-login`).
 - [x] `php artisan migrate:fresh --seed` → demo restaurant + 5 staff, no errors (verified on MariaDB 10.4
       and asserted in `TenancyIsolationTest`).
 - [x] `php artisan tinker --execute 'echo App\Models\Restaurant::first()->uuid;'` → v7 UUID
