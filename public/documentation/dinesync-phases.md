@@ -21,8 +21,8 @@ only when every box in its Validation / Verification Checklist is ticked.
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Foundation & Toolchain | 🟡 In progress — ⛔ blocked on Redis + MariaDB |
-| 1 | Tenancy, Identity & Auth | ⬜ Not started |
+| 0 | Foundation & Toolchain | ✅ Complete — MariaDB 10.4 fixed (§0.1 item 2) |
+| 1 | Tenancy, Identity & Auth | 🟡 In progress — Slice 1 (schema + tenancy) green |
 | 2 | Menu Domain | ⬜ Not started |
 | 3 | Tables & QR Codes | ⬜ Not started |
 | 4 | Guest Session & Running Tab ★ | ⬜ Not started |
@@ -52,8 +52,8 @@ discover in Phase 4.
 | Reverb / Horizon / Sanctum | required | **Not installed** | All of Phase 0 |
 | spatie/laravel-permission | required | **Not installed** | Phase 1 blocker |
 | QR / dompdf / Cashier / Razorpay | required | **Not installed** | Phases 3, 6, 7, 9 |
-| Queue / Cache / Session | Redis | **database** | Reverb + Horizon need Redis |
-| Broadcast driver | `reverb` | **`log`** | No realtime until Phase 0 |
+| Queue / Cache / Session | Redis | **database** — permanent (§0.5) | Redis dropped from the architecture; Horizon goes with it |
+| Broadcast driver | `reverb` | **`reverb`** ✅ (Phase 0) | Working |
 | CSS | bespoke `@theme` ink/gold tokens | **daisyUI 5.6.18, `themes: all`** | Reconciled below (§0.2) |
 | Models / migrations | full schema | `User` + 3 stock migrations | Greenfield |
 
@@ -63,12 +63,29 @@ discover in Phase 4.
    assume L12 idioms. Every `app/Http/Kernel.php` reference must become `bootstrap/app.php`
    `->withMiddleware(...)`. Treat the guide's snippets as *intent*, not copy-paste source.
 
-2. **MariaDB 10.4 is a genuine risk — upgrade before Phase 1.** 10.4 reached end-of-life in
-   June 2024 (no security patches) and has no native `JSON` type. The schema is JSON-heavy
-   (i18n `name`, `tax_breakup`, `macros`, `settings`). It will *work* — Laravel emits
-   `LONGTEXT` with a `json_valid` CHECK — but indexing a JSON path requires a generated column,
-   and `->where('name->en', …)` does full scans. **Recommend MariaDB 10.11 LTS or MySQL 8.4
-   before any schema lands.** Migrating after Phase 4 means rewriting live invoice data.
+2. **MariaDB 10.4 is a fixed constraint — the app is engineered to run on it, no upgrade.**
+   Infrastructure will not be upgraded now; 10.4 is a rigid structural boundary across every phase.
+   The three known limitations don't disappear — two become design rules, and the third stays a
+   residual risk we contain rather than eliminate:
+   - **EOL since June 2024 — no security patches (residual risk, contained at the infra layer).**
+     No schema choice fixes this; it is honestly a standing exposure. Contain it: the database is
+     never internet-facing, the app connects as a least-privilege user, the host firewall admits
+     only the app server, backups are frequent and restore-tested. This decision carries a standing
+     re-evaluation trigger — a disclosed 10.4 CVE reachable from the app, or the first production
+     security incident, reopens the upgrade question.
+   - **No native `JSON` type — index JSON paths with generated columns.** The schema is JSON-heavy
+     (i18n `name`, `tax_breakup`, `macros`, `settings`). Laravel emits `LONGTEXT` + a `json_valid`
+     CHECK, which stores and reads fine. Any JSON path we actually filter or sort on (e.g. menu
+     search on `name->en`) gets a `STORED` generated column + index, decided at the migration that
+     creates the table. An un-indexed `->where('name->en', …)` full-scans — acceptable only at MVP
+     volume.
+   - **No `SKIP LOCKED` (MariaDB added it in 10.6) — design the queue around the cap.** Now that
+     the database *is* the queue, missing `SKIP LOCKED` means multiple workers on one queue
+     serialize on row locks instead of skipping each other's reserved jobs (§0.5). The design rule:
+     **one worker per queue**, isolate work by queue name (`broadcasts` / `default` / `ai`) rather
+     than scale workers on a single queue. The bell path stays fast because nothing slow shares its
+     queue — not because workers pop concurrently. Throughput is bounded but adequate for a
+     single-VPS, few-hundred-table deployment.
 
 3. **Livewire version is an open decision (Phase 0, blocking).** The guide says Livewire 3;
    4.3.3 is current. I did **not** verify Livewire 4's Laravel 13 support — do that in Phase 0
@@ -162,12 +179,60 @@ Do not begin it until Phases 1–3 are green.
 - Every phase ends green on: `vendor/bin/pint --dirty`, `php artisan test`.
 - Feature tests over unit tests; factories over hand-built models.
 
+### 0.5 Redis removed — database drivers are permanent (decided 17 Jul 2026)
+
+Redis is **dropped from the architecture**, not merely deferred. Queue, cache, and session all
+stay on the `database` driver in every environment, dev and production. This overrides the source
+docs, which assume Redis + Horizon from day one (spec §4.1, guide Round 02).
+
+**Why this is a reasonable call:** DineSync targets a single VPS (guide Round 10). One fewer
+daemon to install, monitor, secure, and back up is a real operational saving, and Laravel's
+database queue is a first-class driver. For a few hundred tables it is entirely adequate.
+
+**What goes with Redis — the honest consequences:**
+
+1. **Horizon is gone for good.** Horizon is Redis-only, so removing Redis removes it — which
+   also resolves the Windows blocker (Phase 0 Finding 1) permanently rather than deferring it.
+   Replacements: `php artisan queue:work` under Supervisor, `queue:monitor` for the spec's
+   "bells stopped ringing" alarm (guide Round 10), and `queue:prune-failed` / `queue:prune-batches`
+   on the scheduler. **Queue-depth visibility is now the deployment phase's job**, not a free
+   dashboard — build it in Phase 11.
+
+2. **Multiple queues become multiple workers, not Horizon supervisors.** The spec's isolation —
+   a dedicated `broadcasts` queue so an AI job can never delay a bell (Round 6.3) — still holds,
+   but it is now `queue:work --queue=broadcasts` and `queue:work --queue=ai` as **separate
+   Supervisor programs**, each with its own process. The guarantee is unchanged; the mechanism is.
+
+3. **The database queue's throughput is capped by `SKIP LOCKED`, which MariaDB 10.4 lacks — and
+   10.4 is fixed, so the design absorbs the cap.** Verified against this server: Laravel's
+   `DatabaseQueue::getLockForPopping()` emits `FOR UPDATE SKIP LOCKED` only on MariaDB ≥ 10.6 /
+   MySQL ≥ 8.0.1; on 10.4 it falls back to a plain blocking `FOR UPDATE`. Two workers on the same
+   queue therefore **serialize on row locks** instead of skipping each other's reserved jobs, and
+   lock waits climb under load. Because the database stays on 10.4 (§0.1 item 2), the queue is
+   designed *around* this, not out of it: **one worker per queue**, isolation by queue name
+   (`broadcasts` / `default` / `ai`), nothing slow on the bell path. Throughput is bounded but
+   adequate at this scale; if a queue ever saturates, the lever is sharding by queue, not adding
+   workers to one.
+
+4. **Cache stampede risk is higher than with Redis.** The menu read model (Phase 2) is cached and
+   read on every guest scan. Database cache has no atomic `Cache::lock()` as cheap as Redis's;
+   use `Cache::flexible()` / stale-while-revalidate so an expiry can't dogpile the DB with
+   rebuilds. Flagged into Phase 2.
+
+5. **Sessions on the database** add a write per authenticated request. Fine at this scale; prune
+   via the scheduler.
+
+**Net:** the decision is sound on 10.4 as it stands. Consequence 3 caps per-queue concurrency, so
+the queue is designed around it (§0.1 item 2): one worker per queue, isolation by queue name. No
+database upgrade is required or planned.
+
 ---
 
 ## Phase 0 — Foundation & Toolchain
 
-**Status:** 🟡 In progress — application stack done; **blocked** on Redis + MariaDB (both need
-admin rights on the dev machine). Branch: `phase-0-foundation`.
+**Status:** ✅ Complete — application stack installed and verified; Redis removed from the
+architecture (§0.5); MariaDB 10.4 pinned as a fixed constraint (§0.1 item 2). Every checklist box
+ticked. Branch: `phase-0-foundation`.
 
 **Objective:** Every runtime dependency installed, booting, and verified on Windows *before* a
 single domain table exists. This phase de-risks the environment, nothing more.
@@ -179,7 +244,8 @@ single domain table exists. This phase de-risks the environment, nothing more.
 
 **Database & Schema Requirements**
 - No domain tables yet.
-- **Decide and execute the MariaDB upgrade** (§0.1 item 2). This is the cheapest it will ever be.
+- **MariaDB stays on 10.4** (§0.1 item 2) — no upgrade. Any indexed JSON path uses a `STORED`
+  generated column; the database queue runs one worker per queue.
 - Publish (do not yet run) vendor migrations: Sanctum, ~~Horizon~~, spatie/permission, Cashier.
 
 **Backend Logic & Architecture**
@@ -251,12 +317,12 @@ single domain table exists. This phase de-risks the environment, nothing more.
    `.env.example` — Reverb/Gemini keys were added there by hand so a fresh clone can boot.
 
 **Validation / Verification Checklist**
-- [x] `php artisan about` shows Broadcasting `reverb`. ⛔ Cache/Queue/Session still `database` —
-      blocked on Redis (Finding 2).
+- [x] `php artisan about` shows Broadcasting `reverb`; Cache/Queue/Session on `database` — the
+      permanent drivers (§0.5), not a blocked interim.
 - [x] `php artisan reverb:start` boots (verified on :8080). ⛔ `horizon` N/A on Windows (Finding 1).
-- [ ] ⛔ `php artisan tinker --execute 'Cache::put("k",1); echo Cache::get("k");'` → `1` (Redis).
-- [ ] ⛔ `select version()` → 10.11+ or MySQL 8.4 (currently **10.4.32**, EOL). Upgrade or defer
-      **in writing**.
+- [x] `php artisan tinker --execute 'Cache::put("k",1); echo Cache::get("k");'` → `1` (database driver, verified 17 Jul).
+- [x] `select version()` → **10.4.32**. Decided in writing (§0.1 item 2): stay on 10.4 as a fixed
+      constraint and engineer within it; EOL exposure contained at the infra layer.
 - [x] `npm run build` clean (142.70 kB CSS); `dinesync` theme compiled, gold `#e0a83e` present,
       unlisted themes (`nord`/`retro`/`synthwave`) correctly absent.
 - [x] `php artisan test` green (5 passed); `vendor/bin/pint --dirty` passes.
@@ -268,7 +334,10 @@ single domain table exists. This phase de-risks the environment, nothing more.
 
 ## Phase 1 — Tenancy, Identity & Auth
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (schema: plans/restaurants/outlets + users extension;
+`HasPublicUuid` + `BelongsToRestaurant`/`RestaurantScope`; models, factories, seeders; tenancy &
+UUID isolation tests green, 15 passed). **Slice 2** (auth, policies, `EnsureActiveRestaurant`) and
+**Slice 3** (login/PIN/staff-shell/onboarding UI) remain. Branch: `phase-1-tenancy`.
 
 **Objective:** A restaurant, its outlets, and its staff exist, with role-based auth and airtight
 tenant isolation. Isolation is proven by test here — every later phase inherits that guarantee.
@@ -303,12 +372,15 @@ tenant isolation. Isolation is proven by test here — every later phase inherit
 - Owner onboarding wizard: daisyUI `steps` — profile → outlet → hours.
 
 **Validation / Verification Checklist**
-- [ ] Pest: staff of Restaurant A querying Restaurant B's model → **0 rows** (global scope).
-- [ ] Pest: staff of A hitting B's route with a valid UUID → **403** (policy).
-- [ ] Pest: each of the 5 roles reaches its own dashboard and is blocked from the other four.
-- [ ] Pest: PIN login throttled after N attempts.
-- [ ] `php artisan migrate:fresh --seed` → demo restaurant + 5 staff, no errors.
-- [ ] `php artisan tinker --execute 'echo App\Models\Restaurant::first()->uuid;'` → v7 UUID.
+- [x] Pest: staff of Restaurant A querying Restaurant B's model → **0 rows** (global scope).
+      `tests/Feature/TenancyIsolationTest.php` — scope, auto-fill, super-admin bypass, user-table scope.
+- [ ] Pest: staff of A hitting B's route with a valid UUID → **403** (policy). *(Slice 2)*
+- [ ] Pest: each of the 5 roles reaches its own dashboard and is blocked from the other four. *(Slice 3)*
+- [ ] Pest: PIN login throttled after N attempts. *(Slice 2)*
+- [x] `php artisan migrate:fresh --seed` → demo restaurant + 5 staff, no errors (verified on MariaDB 10.4
+      and asserted in `TenancyIsolationTest`).
+- [x] `php artisan tinker --execute 'echo App\Models\Restaurant::first()->uuid;'` → v7 UUID
+      (verified: `019f70ac-…-7351-…`, version nibble 7; asserted in `tests/Feature/PublicUuidTest.php`).
 
 ---
 
@@ -327,8 +399,9 @@ and availability. This is the data the guest ordering flow will read.
   over a large table.
 - `item_variants` (§3.7), `item_addons` (§3.8).
 - Seeder: realistic Indian menu, ~6 categories × ~8 items, variants + add-ons on some.
-- **MariaDB note:** if the 10.4 upgrade was deferred, i18n `name` cannot be indexed — a menu
-  search will table-scan. Budget a generated column or accept it at MVP volume.
+- **MariaDB 10.4 (fixed):** i18n `name` has no native JSON index. If menu search must hit an index,
+  add a `STORED` generated column on `name->en` (and `name->hi`) in this migration; otherwise accept
+  a table-scan at MVP volume. Decide per §0.1 item 2 — do not assume an upgrade will bail this out.
 
 **Backend Logic & Architecture**
 - Models + relationships; `MenuItem::priceFor(?variant)` (guide Round 5 depends on it).
@@ -812,10 +885,10 @@ night service.
 
 | # | Decision | Recommendation | Blocks | Status |
 |---|---|---|---|---|
-| 1 | MariaDB 10.4 (EOL, no native JSON) | Upgrade to MariaDB 10.11 LTS / MySQL 8.4 | Phase 1 schema | ⛔ **Open — needs you** |
+| 1 | MariaDB 10.4 (EOL, no native JSON, no `SKIP LOCKED`) | **Stay on 10.4** — fixed constraint: generated columns for indexed JSON, one worker per queue, EOL risk contained at infra | Phase 1 schema | ✅ **Closed 17 Jul — pinned to 10.4** |
 | 2 | Livewire 3 vs 4 | **v4** — confirmed `illuminate/support ^13.0` | Phases 2, 5, 8 | ✅ Closed (Phase 0) |
 | 3 | Guest menu: Blade+Alpine vs Inertia/React | Blade+Alpine per spec §4.1 (lighter TTFB) | Phase 4 | ⬜ Open |
-| 4 | Redis on Windows | Memurai or WSL2 (admin rights needed) | Queue throughput, Horizon | ⛔ **Open — needs you** |
+| 4 | Redis on Windows | **Moot** — Redis dropped from the architecture (§0.5); drivers stay on `database` | — | ✅ Closed (§0.5) |
 | 5 | `HasUuids` version on L13 | **v7 already** — `Str::uuid7()`, no work needed | Phase 1 | ✅ Closed (Phase 0) |
 | 6 | Razorpay subscription driver | Custom; budget the effort | Phase 9 | ⬜ Open |
 | 7 | Docs served from `public/` | Move or block before go-live | Deployment | ⬜ Open |

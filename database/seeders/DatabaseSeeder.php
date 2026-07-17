@@ -2,24 +2,23 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
     /**
      * Seed the application's database.
+     *
+     * Note: WithoutModelEvents is intentionally NOT used — model `creating`
+     * events generate public UUIDs (HasPublicUuid) and auto-fill restaurant_id
+     * (BelongsToRestaurant), so muting events would break seeding.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            RoleSeeder::class,
+            PlanSeeder::class,
+            DemoRestaurantSeeder::class,
         ]);
     }
 }
