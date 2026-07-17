@@ -21,7 +21,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Foundation & Toolchain | ⬜ Not started |
+| 0 | Foundation & Toolchain | 🟡 In progress — ⛔ blocked on Redis + MariaDB |
 | 1 | Tenancy, Identity & Auth | ⬜ Not started |
 | 2 | Menu Domain | ⬜ Not started |
 | 3 | Tables & QR Codes | ⬜ Not started |
@@ -166,46 +166,90 @@ Do not begin it until Phases 1–3 are green.
 
 ## Phase 0 — Foundation & Toolchain
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — application stack done; **blocked** on Redis + MariaDB (both need
+admin rights on the dev machine). Branch: `phase-0-foundation`.
 
 **Objective:** Every runtime dependency installed, booting, and verified on Windows *before* a
 single domain table exists. This phase de-risks the environment, nothing more.
 
+> **Phase 0 earned its keep.** Three assumptions in the source docs proved false on this machine —
+> Horizon cannot run on Windows at all, no Redis server exists, and QR PNG export is broken.
+> Each would have surfaced mid-feature in Phases 3, 5, or 11. See Findings below.
+
 **Database & Schema Requirements**
 - No domain tables yet.
 - **Decide and execute the MariaDB upgrade** (§0.1 item 2). This is the cheapest it will ever be.
-- Publish (do not yet run) vendor migrations: Sanctum, Horizon, spatie/permission, Cashier.
+- Publish (do not yet run) vendor migrations: Sanctum, ~~Horizon~~, spatie/permission, Cashier.
 
 **Backend Logic & Architecture**
-- Install: `laravel/reverb`, `laravel/horizon`, `laravel/sanctum`, `spatie/laravel-permission`,
+- Install: `laravel/reverb`, ~~`laravel/horizon`~~, `laravel/sanctum`, `spatie/laravel-permission`,
   `simplesoftwareio/simple-qrcode`, `barryvdh/laravel-dompdf`, and the chosen Livewire major.
 - Defer `laravel/cashier`, `razorpay/razorpay`, `stripe/stripe-php` to Phases 7/9 — they add
   migrations and config noise long before they are needed.
-- NPM: `laravel-echo`, `pusher-js`, `alpinejs`.
+- NPM: `laravel-echo`, `pusher-js`, ~~`alpinejs`~~ (Livewire 4 bundles Alpine — installing it
+  separately double-initialises it. The guest PWA needs its own entry point; see Phase 4).
 - Redis on Windows: **Memurai or WSL2** (the guide's checkpoint says as much). Then flip
   `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER` to `redis`, `BROADCAST_CONNECTION=reverb`.
 - Horizon supervisors: a **dedicated `broadcasts` queue** (spec Round 6.3) so an AI job can never
-  delay a bell. Also `default` and `ai`.
+  delay a bell. Also `default` and `ai`. **→ moved to Phase 11 (deployment).**
 - Confirm `HasUuids` UUID version (§0.1 item 6).
 - Add `.env` keys as stubs: Reverb, Gemini, gateways.
 
 **UI & Styling (daisyUI)**
 - Apply the `dinesync` daisyUI theme from §0.2.
 - Build the two base layouts only — no features:
-  - `layouts/staff.blade.php` — daisyUI `drawer` + `navbar` shell, sidebar nav, `toast` container.
-  - `layouts/guest.blade.php` — minimal dark PWA shell, locked to `dinesync`.
+  - `components/layouts/staff.blade.php` — daisyUI `drawer` + `navbar` shell, sidebar nav,
+    `toast` container.
+  - `components/layouts/guest.blade.php` — minimal dark PWA shell, locked to `dinesync`.
 - Scope `<x-theme-switcher />` into the staff layout; remove it from `welcome.blade.php`.
 - Add the head-inline theme script to kill the flash-of-default-theme (noted when the switcher
   was built).
 
+### Findings — discovered during Phase 0 (17 Jul 2026)
+
+1. **Horizon cannot run on Windows — ever.** It requires `ext-pcntl` and `ext-posix`, which do
+   not exist in any Windows PHP build. `composer require laravel/horizon` refuses to resolve.
+   This is a platform limit, not a version conflict. **Horizon is now a Phase 11 (deployment)
+   concern on the Linux VPS.** Local development uses `php artisan queue:work`. The
+   `broadcasts`-queue isolation the spec relies on (Round 6.3) therefore **cannot be verified
+   locally** — it must be validated on the VPS.
+
+2. **No Redis on this machine.** No `phpredis` extension, no server binary, and WSL is *not*
+   installed (only the `wsl.exe` stub). Memurai, `wsl --install`, and Docker all require admin
+   rights and a reboot. Queue/cache/session remain on the `database` driver until resolved.
+   **Reverb itself does not need Redis** (single-node), so realtime work in Phase 5 is not
+   blocked — only queue throughput and Horizon are.
+
+3. **QR PNG export is broken — affects Phase 3.** `simple-qrcode`'s PNG backend requires
+   `imagick`, which is not installed; `gd` is present but unused by that library. Verified:
+   SVG generates fine (2,435 bytes), PNG throws *"You need to install the imagick extension"*.
+   Phase 3 promises per-table PNG download. Options: enable `imagick`, or switch to
+   `endroid/qr-code` (actively maintained, renders PNG via `gd`). Note `simple-qrcode` 4.2.0
+   is itself effectively unmaintained — the spec (§4.1) already offers `bacon/bacon-qr-code`
+   as an alternative, and it is already installed as a transitive dependency.
+
+4. **Livewire 4 confirmed** — 4.3.3 declares `illuminate/support ^13.0`. Open decision #2 closed.
+
+5. **`HasUuids` already emits UUIDv7** on Laravel 13 (`newUniqueId()` returns `Str::uuid7()`;
+   `HasVersion4Uuids` exists to opt out). Open decision #5 closed — no extra work in Phase 1.
+
+6. **`install:broadcasting` left a duplicate `BROADCAST_CONNECTION`** in `.env` (`log` at 36,
+   `reverb` at 80). The later wins, but the stale line was removed. It also never touched
+   `.env.example` — Reverb/Gemini keys were added there by hand so a fresh clone can boot.
+
 **Validation / Verification Checklist**
-- [ ] `php artisan about` shows Broadcasting `reverb`, Cache/Queue/Session `redis`.
-- [ ] `php artisan reverb:start` boots; `php artisan horizon` shows `broadcasts` supervisor.
-- [ ] `php artisan tinker --execute 'Cache::put("k",1); echo Cache::get("k");'` → `1` (Redis).
-- [ ] `select version()` → 10.11+ or MySQL 8.4 (or upgrade formally deferred **in writing**).
-- [ ] `npm run build` clean; staff layout renders in the gold/ink theme.
-- [ ] `php artisan test` green; `vendor/bin/pint --dirty` passes.
-- [ ] Livewire major decided and recorded in this file.
+- [x] `php artisan about` shows Broadcasting `reverb`. ⛔ Cache/Queue/Session still `database` —
+      blocked on Redis (Finding 2).
+- [x] `php artisan reverb:start` boots (verified on :8080). ⛔ `horizon` N/A on Windows (Finding 1).
+- [ ] ⛔ `php artisan tinker --execute 'Cache::put("k",1); echo Cache::get("k");'` → `1` (Redis).
+- [ ] ⛔ `select version()` → 10.11+ or MySQL 8.4 (currently **10.4.32**, EOL). Upgrade or defer
+      **in writing**.
+- [x] `npm run build` clean (142.70 kB CSS); `dinesync` theme compiled, gold `#e0a83e` present,
+      unlisted themes (`nord`/`retro`/`synthwave`) correctly absent.
+- [x] `php artisan test` green (5 passed); `vendor/bin/pint --dirty` passes.
+- [x] Livewire major decided: **v4** (Finding 4).
+- [x] Layouts render under test — `tests/Feature/LayoutRenderingTest.php` asserts brand theme on
+      both surfaces and that the guest layout exposes no theme switcher.
 
 ---
 
@@ -737,15 +781,17 @@ night service.
 
 ## Open Decisions — resolve before Phase 1
 
-| # | Decision | Recommendation | Blocks |
-|---|---|---|---|
-| 1 | MariaDB 10.4 (EOL, no native JSON) | Upgrade to MariaDB 10.11 LTS / MySQL 8.4 | Phase 1 schema |
-| 2 | Livewire 3 vs 4 | Verify L13 support, then 4 for greenfield | Phases 2, 5, 8 |
-| 3 | Guest menu: Blade+Alpine vs Inertia/React | Blade+Alpine per spec §4.1 (lighter TTFB) | Phase 4 |
-| 4 | Redis on Windows | Memurai or WSL2 | Phase 0 |
-| 5 | `HasUuids` version on L13 | Confirm v7 (index locality) | Phase 1 |
-| 6 | Razorpay subscription driver | Custom; budget the effort | Phase 9 |
-| 7 | Docs served from `public/` | Move or block before go-live | Deployment |
+| # | Decision | Recommendation | Blocks | Status |
+|---|---|---|---|---|
+| 1 | MariaDB 10.4 (EOL, no native JSON) | Upgrade to MariaDB 10.11 LTS / MySQL 8.4 | Phase 1 schema | ⛔ **Open — needs you** |
+| 2 | Livewire 3 vs 4 | **v4** — confirmed `illuminate/support ^13.0` | Phases 2, 5, 8 | ✅ Closed (Phase 0) |
+| 3 | Guest menu: Blade+Alpine vs Inertia/React | Blade+Alpine per spec §4.1 (lighter TTFB) | Phase 4 | ⬜ Open |
+| 4 | Redis on Windows | Memurai or WSL2 (admin rights needed) | Queue throughput, Horizon | ⛔ **Open — needs you** |
+| 5 | `HasUuids` version on L13 | **v7 already** — `Str::uuid7()`, no work needed | Phase 1 | ✅ Closed (Phase 0) |
+| 6 | Razorpay subscription driver | Custom; budget the effort | Phase 9 | ⬜ Open |
+| 7 | Docs served from `public/` | Move or block before go-live | Deployment | ⬜ Open |
+| 8 | **QR PNG needs `imagick`** (Phase 0 Finding 3) | Enable `imagick`, or swap to `endroid/qr-code` (uses `gd`) | Phase 3 | ⛔ **Open — needs you** |
+| 9 | **Horizon is Linux-only** (Phase 0 Finding 1) | Accept: `queue:work` locally, Horizon on the VPS | Phase 11 | ✅ Closed (accepted) |
 
 ---
 
