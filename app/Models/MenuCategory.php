@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BelongsToRestaurant;
 use App\Concerns\HasI18nContent;
 use App\Concerns\HasPublicUuid;
+use App\Concerns\InvalidatesMenuCache;
 use App\Enums\Station;
 use Database\Factories\MenuCategoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,7 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class MenuCategory extends Model
 {
     /** @use HasFactory<MenuCategoryFactory> */
-    use BelongsToRestaurant, HasFactory, HasI18nContent, HasPublicUuid, SoftDeletes;
+    use BelongsToRestaurant, HasFactory, HasI18nContent, HasPublicUuid, InvalidatesMenuCache, SoftDeletes;
 
     /**
      * @return array<string, string>

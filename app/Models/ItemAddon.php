@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\BelongsToRestaurant;
+use App\Concerns\InvalidatesMenuCache;
 use Database\Factories\ItemAddonFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ItemAddon extends Model
 {
     /** @use HasFactory<ItemAddonFactory> */
-    use BelongsToRestaurant, HasFactory;
+    use BelongsToRestaurant, HasFactory, InvalidatesMenuCache;
 
     /**
      * @return array<string, string>
