@@ -11,6 +11,7 @@ use App\Models\ItemVariant;
 use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\TableSession;
+use App\Services\SubscriptionGate;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -49,6 +50,10 @@ class PlaceOrderRoundAction
         if ($existing) {
             return $existing->load('items');
         }
+
+        // A lapsed subscription (past_due / canceled) locks new activity. Replays
+        // above still return, so an in-flight order is never orphaned by a lock.
+        app(SubscriptionGate::class)->ensureOperational($session->restaurant);
 
         // New rounds are only accepted while the tab is open (blocks ordering
         // after the bill is requested or the session is closed).

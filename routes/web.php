@@ -10,6 +10,7 @@ use App\Http\Controllers\GuestSessionController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TableQrController;
 use App\Http\Controllers\TableScanController;
+use App\Models\Plan;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -73,6 +74,17 @@ Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->
 // is gated to its role so a role cannot reach another's.
 Route::middleware(['auth', 'active.restaurant'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Billing / plan status. Reachable even while the subscription is locked so
+    // the owner can resubscribe (excluded from the lock in EnsureActiveRestaurant).
+    Route::get('/billing', function () {
+        $restaurant = auth()->user()->restaurant?->load('plan', 'subscription.plan');
+
+        return view('billing', [
+            'restaurant' => $restaurant,
+            'plans' => Plan::where('is_active', true)->orderBy('price_monthly')->get(),
+        ]);
+    })->name('billing');
 
     // Void requires a manager PIN in the request, so any staff device may call it.
     Route::post('/billing/items/{item}/void', [BillingController::class, 'voidItem'])

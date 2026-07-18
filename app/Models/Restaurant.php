@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
@@ -63,6 +64,26 @@ class Restaurant extends Model
         $limits = $this->plan?->limits ?? [];
 
         return array_key_exists($resource, $limits) ? $limits[$resource] : null;
+    }
+
+    /**
+     * @return HasOne<Subscription, $this>
+     */
+    public function subscription(): HasOne
+    {
+        return $this->hasOne(Subscription::class)->latestOfMany();
+    }
+
+    /**
+     * Whether the tenant may still perform write operations. A restaurant with no
+     * subscription (e.g. free Starter) is always operational; a `past_due` or
+     * `canceled` one is locked.
+     */
+    public function subscriptionAllowsWrites(): bool
+    {
+        $subscription = $this->subscription;
+
+        return $subscription === null || $subscription->status->isOperational();
     }
 
     /**

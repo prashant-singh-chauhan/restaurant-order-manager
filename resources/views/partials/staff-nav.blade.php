@@ -13,6 +13,7 @@
     <li><a href="{{ route('tables') }}" @class(['active' => request()->routeIs('tables')])>Tables</a></li>
     <li><a href="{{ route('coupons') }}" @class(['active' => request()->routeIs('coupons')])>Coupons</a></li>
     <li><a href="{{ route('reports.z') }}" @class(['active' => request()->routeIs('reports.z')])>Z-Report</a></li>
+    <li><a href="{{ route('billing') }}" @class(['active' => request()->routeIs('billing')])>Billing</a></li>
 @endrole
 
 @role('owner')

@@ -30,7 +30,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
-| 9 | SaaS Subscriptions & Super Admin | 🟡 In progress — Slice 1 green (plan limits + feature flags enforced) |
+| 9 | SaaS Subscriptions & Super Admin | 🟡 In progress — Slices 1–2 green (limits, feature flags, subscription lifecycle) |
 | 10 | Gemini AI Layer | ⬜ Not started |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
 
@@ -879,12 +879,17 @@ discounts.
 
 ## Phase 9 — SaaS Subscriptions & Super Admin
 
-**Status:** 🟡 In progress — **Slice 1 done** (185 tests green). Plan **limits** enforced at the
-action layer (`PlanGate` + `PlanLimitException`) — tables (`CreateTablesInBulk`), staff and outlets
-(the owner managers) all refuse to cross the plan ceiling, with an upgrade message not a silent
-failure. **Feature flags** (`Restaurant::hasFeature`) gate both the KDS **route** (`feature:kds`
-middleware) and the KDS **channel** (`KdsChannel::join`). Slices 2 (subscriptions/lifecycle) and 3
-(super-admin console) remain. Branch: `phase-9-saas`.
+**Status:** 🟡 In progress — **Slices 1–2 done** (191 tests green). Slice 1: plan **limits** at the
+action layer (`PlanGate`) + **feature flags** gating the KDS route (`feature:kds`) and channel.
+Slice 2: **subscriptions** + lifecycle — a `subscriptions` row mirrors the gateway; `SubscriptionGate`
+locks writes when `past_due` (soft-lock) or `canceled` (read-only) at the action layer
+(`PlaceOrderRoundAction`), and `EnsureActiveRestaurant` funnels a locked tenant's staff pages to a
+**billing** screen (reachable so they can resubscribe). Slice 3 (super-admin console) remains.
+Branch: `phase-9-saas`.
+
+> **Dependency deviation (approved default):** `laravel/cashier` (Stripe) is **not** installed. Slice 2
+> ships the subscription **status model + lifecycle enforcement** (fully tested, fakeable); the actual
+> Stripe/Razorpay checkout + webhook sync is a deferred manual integration behind the same status field.
 
 **Objective:** DineSync becomes a business — plans, limits, billing, and a platform console.
 
@@ -892,16 +897,18 @@ middleware) and the KDS **channel** (`KdsChannel::join`). Slices 2 (subscription
 - [x] `plans` — `limits` JSON (tables/outlets/staff/ai_credits/whatsapp) and `features` JSON
   (spec §3.18, §11). *(Schema + Starter/Pro/Enterprise seed already shipped in Phase 1; Slice 1
   wired the enforcement.)*
-- `subscriptions` — restaurant_id, plan_id, gateway, `gateway_sub_id` UNIQUE, status,
-  current_period_end, canceled_at.
-- Cashier tables (Stripe).
+- [x] `subscriptions` — restaurant_id, plan_id, gateway, `gateway_sub_id` UNIQUE, status,
+  trial_ends_at, current_period_end, canceled_at.
+- [ ] Cashier tables (Stripe). *(Deferred with the Cashier dependency.)*
 
 **Backend Logic & Architecture**
-- `laravel/cashier` for Stripe. **Razorpay subscriptions need a custom driver** (§0.1 item 5).
+- [~] `laravel/cashier` for Stripe / Razorpay custom driver (§0.1 item 5). **Deferred** — the status
+  model + lifecycle enforcement ship now; the gateway checkout/webhook sync is the manual piece.
 - [x] `PlanGate` — blocks table #11 on Starter, staff #4, outlet #2, **server-side in the action
   layer**; throws `PlanLimitException` (carries resource + limit for a specific upgrade prompt).
 - [x] Feature flags: `$restaurant->hasFeature('kds')` guarding routes (`feature:` middleware) + channels.
-- Trial, grace period, dunning emails; `past_due` → soft-lock.
+- [x] `past_due` → soft-lock, `canceled` → read-only, enforced at the action layer + a billing
+  funnel. *(Trial fields exist; dunning emails ride with the gateway integration.)*
 - Super admin: tenant list, **impersonation** (audited), plan override, MRR/churn dashboard,
   announcement broadcasts.
 - Subdomain routing `{slug}.dinesync.app`; custom domain on Enterprise.
@@ -918,7 +925,7 @@ middleware) and the KDS **channel** (`KdsChannel::join`). Slices 2 (subscription
 - [x] Pest: Starter at 10 tables → 11th rejected **at the action layer**. `PlanLimitTest`
 - [x] Pest: staff and outlet limits enforced per plan. `PlanLimitTest`
 - [x] Pest: `hasFeature('kds')` false on Starter → KDS route **and** channel auth 403. `PlanLimitTest`
-- [ ] Pest: `past_due` → soft-lock; `canceled` → read-only.
+- [x] Pest: `past_due` → soft-lock; `canceled` → read-only. `SubscriptionLifecycleTest`
 - [ ] Pest: impersonation writes an `activity_logs` row and cannot be initiated by a non-super-admin.
 - [ ] Pest: subdomain resolves to the right tenant; unknown slug → 404.
 - [ ] Manual (Stripe test): subscribe → upgrade → cancel → webhook syncs status.
