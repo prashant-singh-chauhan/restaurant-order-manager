@@ -9,10 +9,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('resolves a validly signed scan URL at the current version', function () {
+it('accepts a validly signed scan URL at the current version', function () {
     $table = Table::factory()->create(['name' => 'T-01']);
 
-    $this->get($table->qrUrl())->assertOk()->assertSee('T-01');
+    // A valid scan is accepted (opens a session and redirects), never 403.
+    $this->get($table->qrUrl())->assertRedirect(route('guest.session'));
 });
 
 it('rejects an unsigned scan URL', function () {
@@ -37,7 +38,7 @@ it('kills every printed QR when the signature version is bumped', function () {
 
     // The old URL is still validly *signed*, but its stale v fails the check.
     $this->get($oldUrl)->assertForbidden();
-    $this->get($table->fresh()->qrUrl())->assertOk();
+    $this->get($table->fresh()->qrUrl())->assertRedirect(route('guest.session'));
 });
 
 it('regenerating one table does not affect another (per-table revocation)', function () {
@@ -48,8 +49,8 @@ it('regenerating one table does not affect another (per-table revocation)', func
 
     $t4->regenerateQr();
 
-    $this->get($t5Url)->assertOk();
-    $this->get($t4->fresh()->qrUrl())->assertOk();
+    $this->get($t5Url)->assertRedirect(route('guest.session'));
+    $this->get($t4->fresh()->qrUrl())->assertRedirect(route('guest.session'));
 });
 
 it('scopes tables to the tenant', function () {

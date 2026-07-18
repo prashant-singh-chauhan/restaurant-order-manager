@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GuestSessionController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TableQrController;
 use App\Http\Controllers\TableScanController;
@@ -12,9 +13,19 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-// Guest QR scan. `signed` proves the URL is untampered; the controller's version
-// check proves the QR has not been rotated. Bound by the table's public UUID.
-Route::get('/t/{table}', [TableScanController::class, 'scan'])->middleware('signed')->name('table.scan');
+// Guest surfaces. Every route resolves the session from the device cookie only
+// (guest.session) — a client-supplied session id is never trusted.
+Route::middleware('guest.session')->group(function () {
+    // `signed` proves the URL is untampered; the controller's version check
+    // proves the QR has not been rotated. Bound by the table's public UUID.
+    Route::get('/t/{table}', [TableScanController::class, 'scan'])->middleware('signed')->name('table.scan');
+
+    Route::get('/g', [GuestSessionController::class, 'show'])->name('guest.session');
+    Route::get('/g/join/{table}', [GuestSessionController::class, 'join'])->name('guest.join');
+    Route::post('/g/join/{table}', [GuestSessionController::class, 'storeJoin'])
+        ->middleware('throttle:10,1')
+        ->name('guest.join.store');
+});
 
 // Guest auth surfaces. Middleware lives on the routes (Laravel 13 removed the
 // controller-constructor middleware method).

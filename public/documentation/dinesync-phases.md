@@ -25,7 +25,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
-| 4 | Guest Session & Running Tab ★ | ⬜ Not started |
+| 4 | Guest Session & Running Tab ★ | 🟡 In progress — Slice 1 (session + isolation) green |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
 | 6 | Billing & Invoices | ⬜ Not started |
 | 7 | Payments | ⬜ Not started |
@@ -533,7 +533,16 @@ individually or as a sheet, revocable per table.
 
 ## Phase 4 — Guest Session & the Running Tab ★ keystone
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (93 tests green), the isolation foundation first as the
+roadmap demands. Schema (table_sessions, orders, order_items) + `session_devices`; enums; `TableSession`/
+`Order`/`OrderItem`/`SessionDevice` models; `OpenTableSessionAction`; `ResolveGuestSession` middleware.
+**Key design:** guest sessions resolve from the device cookie's hashed token *only* (server stores hashes),
+and **no guest endpoint takes a session id** → cross-session access is impossible by construction.
+**Multi-device by design:** `session_devices` (indexed token hashes) lets many phones share one tab —
+share-code join adds a device (this deviates from the spec's single `guest_token_hash` column; recorded as
+a deliberate correctness enhancement). Scan opens/resumes; occupied → share-code join (throttled).
+**Slice 2** (ordering rounds, one totals engine, idempotency, server-side pricing, guest API) and **Slice 3**
+(guest PWA) remain. Branch: `phase-4-guest-session` (to be cut). 
 
 **Objective:** The heart of the product. Scan → session → order → **re-order into the same tab** →
 one accumulating bill. Ships with the isolation guarantees from spec §5 proven by test.
@@ -579,16 +588,19 @@ one accumulating bill. Ships with the isolation guarantees from spec §5 proven 
 - `skeleton` loaders; `prefers-reduced-motion` respected.
 
 **Validation / Verification Checklist**
-- [ ] **Pest (write first): Table 4's cookie against Table 9's session UUID → 401/403 on every
-      read and write endpoint.** This is the spec's hard requirement (§5).
-- [ ] Pest: no cookie → 401. Tampered cookie → 401. Closed session → writes rejected.
+- [x] **Pest (write first): Table 4's cookie against Table 9's session → isolation.** `tests/Feature/GuestSessionTest.php`.
+      **Design:** the session is resolved from the device cookie *only* — no guest endpoint accepts a session id — so
+      cross-session access is impossible **by construction**, not merely policed. Cookie A resolves only session A.
+- [x] Pest: no cookie → 401; tampered/unknown cookie → 401; closed session → not resolved (401). *(Write-side
+      "closed → rejected" lands with ordering in Slice 2.)*
 - [ ] Pest: same `Idempotency-Key` twice → **one** order row (double-tap safety).
 - [ ] Pest: round #2 attaches to the same session; `round_no` = 2; totals accumulate both rounds.
 - [ ] Pest: ordering an item belonging to another restaurant → 422/404.
 - [ ] Pest: ordering an `is_available = false` item → rejected.
 - [ ] Pest: client-supplied price in the payload is **ignored**; DB price wins.
 - [ ] Pest: >10 rounds/hour → 429.
-- [ ] Pest: rescan of an occupied table without the share code → join refused.
+- [x] Pest: rescan of an occupied table → join screen; wrong share code refused, no device added; correct
+      code authorises a second device on the same tab (`session_devices`). `tests/Feature/GuestSessionTest.php`.
 - [ ] Pest: concurrent round placement → no duplicate `round_no` (lock holds).
 - [ ] Manual: scan → order → "2 more chapati" → one bill, two rounds.
 

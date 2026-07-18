@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveRestaurant;
+use App\Http\Middleware\ResolveGuestSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,10 +21,15 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'active.restaurant' => EnsureActiveRestaurant::class,
+            'guest.session' => ResolveGuestSession::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
         ]);
+
+        // The guest device token round-trips as a plain cookie: the server trusts
+        // only its stored hash, so encryption would add nothing but test friction.
+        $middleware->encryptCookies(except: [ResolveGuestSession::COOKIE]);
 
         $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/dashboard');
