@@ -26,7 +26,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
-| 5 | Realtime, Reception Board & KDS | 🟡 In progress — Slices 1–2 green (events, auth, state machine) |
+| 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
 | 6 | Billing & Invoices | ⬜ Not started |
 | 7 | Payments | ⬜ Not started |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
@@ -615,7 +615,7 @@ one accumulating bill. Ships with the isolation guarantees from spec §5 proven 
 
 ## Phase 5 — Realtime, Reception Board & KDS
 
-**Status:** 🟡 In progress — **Slice 1 done** (110 tests green). `service_requests` + `notifications`
+**Status:** ✅ Complete (core) — every automated checklist box green, **122 tests**. `service_requests` + `notifications`
 schema; `ServiceRequest` model; the broadcast contract — `TableOccupied`, `OrderRoundPlaced`,
 `OrderRoundAccepted/Rejected`, `OrderItemStatusUpdated`, `ServiceRequested`, `BillRequested` (all
 `ShouldBroadcast` on the `broadcasts` queue, UUID-only payloads via `broadcastWith` so nothing like
@@ -625,8 +625,11 @@ into their actions. **Channel authorization as testable channel classes** (`Sess
 KDS by kitchen role — all tenant-scoped. Slice 2 (117 tests green): the order-item status **state machine**
 (`OrderItemStatus::allowedNext`/`canTransitionTo`) + staff actions `AcceptOrderRound`, `RejectOrderRound`
 (reason → items voided), `UpdateOrderItemStatus` (legal-only, stamps ready/served/void), `AcknowledgeServiceRequest`,
-and guest `RequestService` (POST `/api/guest/service`) — each firing its event. **Slice 3** (Livewire reception
-board + KDS + Echo client) remains. Branch: `phase-5-realtime`.
+and guest `RequestService` (POST `/api/guest/service`) — each firing its event. Slice 3 (122 tests green):
+Livewire `reception-board` (live tile grid, status rings, accept/reject rounds, service-request alerts) and
+`kds-board` (station-routed tickets, prep-timer colour escalation, bump button), both **`wire:poll` for truth +
+Echo listeners for latency**. **Core boards done; deferred UI polish listed under the checklist.** Branch:
+`phase-5-realtime`. *(Socket delivery + the deferred UI want a browser/Reverb pass — same manual caveat as prior phases.)*
 
 **Objective:** Every staff surface reflects reality within a second, and stays truthful when the
 socket drops.
@@ -671,11 +674,16 @@ socket drops.
 - [x] Pest: `kitchen` role cannot authorize the reception channel; reception role cannot authorize KDS. `KdsChannel`.
 - [x] Pest: item status transitions follow the legal path; illegal jumps rejected. `OrderItemStatus::canTransitionTo`
       + `UpdateOrderItemStatus`; `tests/Feature/StaffActionsTest.php` (placed→served rejected; accept/reject rounds).
-- [ ] Manual (guide checkpoint): verify **every row** of the §6.1 event map with sound on.
-- [ ] Manual: `supervisorctl stop reverb` mid-service → polling keeps the board truthful →
-      restart → clean single re-sync, no duplicate tickets.
-- [ ] Manual: order → reception tile **< 1s p95** (spec §9).
-- [ ] Manual: sold-out toggle greys the item on an already-open guest menu.
+- [ ] Manual (guide checkpoint): verify **every row** of the §6.1 event map with sound on. *(browser + Reverb)*
+- [~] Manual: `supervisorctl stop reverb` mid-service → polling keeps the board truthful. **Built for this**:
+      both boards run on `wire:poll.10s` (truth) with Echo listeners layered on for latency, so the board stays
+      correct with the socket down. The live re-sync itself is the pending browser pass.
+- [ ] Manual: order → reception tile **< 1s p95** (spec §9). *(browser + Reverb)*
+- [ ] Manual: sold-out toggle greys the item on an already-open guest menu. *(deferred — guest Echo wiring, below)*
+
+**Deferred Phase 5 follow-ons** (not in the automated checklist; UI/manual polish): `WaiterZoneBoard`,
+the amber "Reconnecting…" connection bar, the sound-unlock button + bell audio, Web Push (VAPID) +
+`navigator.vibrate`, and wiring Echo into the guest PWA so an open menu greys sold-out items live.
 
 ---
 
