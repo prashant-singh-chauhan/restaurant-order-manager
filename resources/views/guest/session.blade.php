@@ -90,6 +90,12 @@
                         </div>
                         <p x-show="item.description" class="mt-0.5 line-clamp-2 text-sm text-base-content/50" x-text="item.description"></p>
 
+                        <div x-show="item.rating_count > 0" class="mt-1 flex items-center gap-1 text-xs">
+                            <span class="text-primary">★</span>
+                            <span class="font-medium" x-text="Number(item.rating_avg).toFixed(1)"></span>
+                            <span class="opacity-40" x-text="'· ' + item.rating_count"></span>
+                        </div>
+
                         <div class="mt-auto flex items-center justify-between pt-2">
                             <span class="font-semibold text-primary" x-text="'₹' + item.price"></span>
 
@@ -251,6 +257,7 @@
                 <div class="mx-auto grid size-20 place-items-center rounded-full bg-success/15 text-4xl text-success">✓</div>
                 <h2 class="mt-5 font-display text-2xl">Payment received</h2>
                 <p class="mt-2 text-base-content/50">Thank you for dining with us. Your tab is settled.</p>
+                <a href="{{ route('guest.review') }}" class="btn btn-outline btn-primary mt-6">Rate your visit</a>
             </div>
         </div>
 

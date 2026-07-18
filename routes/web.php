@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\PinLoginController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuestApiController;
+use App\Http\Controllers\GuestReviewController;
 use App\Http\Controllers\GuestSessionController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TableQrController;
@@ -47,6 +48,14 @@ Route::middleware('guest.session')->group(function () {
             ->name('guest.api.payment.intent');
     });
 });
+
+// Verified-visit reviews. Deliberately outside `guest.session` — a review is
+// allowed up to 48h after the tab closes, and that middleware drops closed
+// sessions. The controller resolves the session from the device token instead.
+Route::get('/g/review', [GuestReviewController::class, 'show'])->name('guest.review');
+Route::post('/api/guest/reviews', [GuestReviewController::class, 'store'])
+    ->middleware('throttle:6,1')
+    ->name('guest.api.reviews');
 
 // Guest auth surfaces. Middleware lives on the routes (Laravel 13 removed the
 // controller-constructor middleware method).
