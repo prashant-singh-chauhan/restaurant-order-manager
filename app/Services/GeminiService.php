@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\GeminiException;
 use App\Exceptions\GeminiRateLimitException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * A thin client over the Gemini REST API (no SDK — Http client, so every call is
@@ -25,7 +26,7 @@ class GeminiService
      */
     public function generateJson(string $prompt, array $schema, ?string $model = null): array
     {
-        $model ??= (string) config('services.gemini.model', 'gemini-2.5-flash');
+        $model ??= (string) config('services.gemini.model', 'gemini-flash-latest');
 
         $response = Http::asJson()->post(
             self::BASE."/{$model}:generateContent?key=".config('services.gemini.key'),
@@ -39,10 +40,22 @@ class GeminiService
         );
 
         if ($response->status() === 429) {
+            Log::warning('Gemini rate limited (429).', ['model' => $model]);
+
             throw new GeminiRateLimitException('Gemini rate limit hit.');
         }
 
         if ($response->failed()) {
+            // Log Google's actual reason (e.g. API_KEY_INVALID) — the exception
+            // message shown to the user stays generic.
+            $reason = data_get($response->json(), 'error.message', $response->body());
+
+            Log::error('Gemini request failed.', [
+                'status' => $response->status(),
+                'model' => $model,
+                'reason' => is_string($reason) ? mb_substr($reason, 0, 500) : $reason,
+            ]);
+
             throw new GeminiException('Gemini request failed: '.$response->status());
         }
 
