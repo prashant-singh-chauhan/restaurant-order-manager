@@ -16,7 +16,13 @@ class KdsChannel
             return false;
         }
 
-        return $user->hasRole('super-admin')
-            || ($user->restaurant_id === $restaurantId && $user->hasAnyRole(['kitchen', 'owner']));
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        // Same tenant, a kitchen/owner role, AND a plan that includes the KDS.
+        return $user->restaurant_id === $restaurantId
+            && $user->hasAnyRole(['kitchen', 'owner'])
+            && $user->restaurant->hasFeature('kds');
     }
 }

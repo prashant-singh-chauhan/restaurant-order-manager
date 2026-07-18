@@ -46,6 +46,26 @@ class Restaurant extends Model
     }
 
     /**
+     * Whether the restaurant's plan includes a feature flag (kds, loyalty, ai …).
+     * A restaurant with no plan has nothing beyond the base surface.
+     */
+    public function hasFeature(string $feature): bool
+    {
+        return (bool) data_get($this->plan?->features, $feature, false);
+    }
+
+    /**
+     * The plan's ceiling for a resource (tables/outlets/staff/…). `null` means
+     * unlimited — both an explicit null in the plan and an absent key.
+     */
+    public function planLimit(string $resource): ?int
+    {
+        $limits = $this->plan?->limits ?? [];
+
+        return array_key_exists($resource, $limits) ? $limits[$resource] : null;
+    }
+
+    /**
      * @return HasMany<Outlet, $this>
      */
     public function outlets(): HasMany

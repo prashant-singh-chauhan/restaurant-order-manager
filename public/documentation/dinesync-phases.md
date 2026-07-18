@@ -30,7 +30,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
-| 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
+| 9 | SaaS Subscriptions & Super Admin | 🟡 In progress — Slice 1 green (plan limits + feature flags enforced) |
 | 10 | Gemini AI Layer | ⬜ Not started |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
 
@@ -879,22 +879,28 @@ discounts.
 
 ## Phase 9 — SaaS Subscriptions & Super Admin
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (185 tests green). Plan **limits** enforced at the
+action layer (`PlanGate` + `PlanLimitException`) — tables (`CreateTablesInBulk`), staff and outlets
+(the owner managers) all refuse to cross the plan ceiling, with an upgrade message not a silent
+failure. **Feature flags** (`Restaurant::hasFeature`) gate both the KDS **route** (`feature:kds`
+middleware) and the KDS **channel** (`KdsChannel::join`). Slices 2 (subscriptions/lifecycle) and 3
+(super-admin console) remain. Branch: `phase-9-saas`.
 
 **Objective:** DineSync becomes a business — plans, limits, billing, and a platform console.
 
 **Database & Schema Requirements**
-- `plans` — extend the Phase 1 seed with `limits` JSON (tables/outlets/staff/ai_credits/whatsapp)
-  and `features` JSON (spec §3.18, §11).
+- [x] `plans` — `limits` JSON (tables/outlets/staff/ai_credits/whatsapp) and `features` JSON
+  (spec §3.18, §11). *(Schema + Starter/Pro/Enterprise seed already shipped in Phase 1; Slice 1
+  wired the enforcement.)*
 - `subscriptions` — restaurant_id, plan_id, gateway, `gateway_sub_id` UNIQUE, status,
   current_period_end, canceled_at.
 - Cashier tables (Stripe).
 
 **Backend Logic & Architecture**
 - `laravel/cashier` for Stripe. **Razorpay subscriptions need a custom driver** (§0.1 item 5).
-- `PlanGate` / `EnforcesPlanLimits` — block table #11 on Starter, staff #4, outlet #2.
-  **Enforce server-side in the action layer, not just by hiding UI buttons.**
-- Feature flags: `$restaurant->hasFeature('kds')` guarding routes + channels.
+- [x] `PlanGate` — blocks table #11 on Starter, staff #4, outlet #2, **server-side in the action
+  layer**; throws `PlanLimitException` (carries resource + limit for a specific upgrade prompt).
+- [x] Feature flags: `$restaurant->hasFeature('kds')` guarding routes (`feature:` middleware) + channels.
 - Trial, grace period, dunning emails; `past_due` → soft-lock.
 - Super admin: tenant list, **impersonation** (audited), plan override, MRR/churn dashboard,
   announcement broadcasts.
@@ -909,9 +915,9 @@ discounts.
 - Billing: `stats` (MRR/churn/active), invoice `table`, plan `select`.
 
 **Validation / Verification Checklist**
-- [ ] Pest: Starter at 10 tables → 11th rejected **at the action layer**.
-- [ ] Pest: staff and outlet limits enforced per plan.
-- [ ] Pest: `hasFeature('kds')` false on Starter → KDS route **and** channel auth 403.
+- [x] Pest: Starter at 10 tables → 11th rejected **at the action layer**. `PlanLimitTest`
+- [x] Pest: staff and outlet limits enforced per plan. `PlanLimitTest`
+- [x] Pest: `hasFeature('kds')` false on Starter → KDS route **and** channel auth 403. `PlanLimitTest`
 - [ ] Pest: `past_due` → soft-lock; `canceled` → read-only.
 - [ ] Pest: impersonation writes an `activity_logs` row and cannot be initiated by a non-super-admin.
 - [ ] Pest: subdomain resolves to the right tenant; unknown slug → 404.

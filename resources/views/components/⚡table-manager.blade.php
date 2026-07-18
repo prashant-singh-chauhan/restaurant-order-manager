@@ -82,14 +82,20 @@ new class extends Component
         // Scoped find → the outlet must belong to this tenant.
         $outlet = Outlet::findOrFail($validated['bulkOutletId']);
 
-        $action->handle(
-            $outlet,
-            $validated['bulkPrefix'],
-            $validated['bulkFrom'],
-            $validated['bulkTo'],
-            $validated['bulkZone'] ?: null,
-            $validated['bulkSeats'],
-        );
+        try {
+            $action->handle(
+                $outlet,
+                $validated['bulkPrefix'],
+                $validated['bulkFrom'],
+                $validated['bulkTo'],
+                $validated['bulkZone'] ?: null,
+                $validated['bulkSeats'],
+            );
+        } catch (\App\Exceptions\PlanLimitException $e) {
+            $this->addError('bulkTo', $e->getMessage());
+
+            return;
+        }
 
         $this->showBulkModal = false;
         unset($this->zones);

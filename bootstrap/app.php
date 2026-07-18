@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveRestaurant;
+use App\Http\Middleware\EnsureFeature;
 use App\Http\Middleware\ResolveGuestSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'active.restaurant' => EnsureActiveRestaurant::class,
+            'feature' => EnsureFeature::class,
             'guest.session' => ResolveGuestSession::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,

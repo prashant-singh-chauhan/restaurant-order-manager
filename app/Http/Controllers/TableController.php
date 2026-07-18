@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\CreateTablesInBulk;
+use App\Exceptions\PlanLimitException;
 use App\Models\Outlet;
 use App\Models\Table;
 use Illuminate\Http\RedirectResponse;
@@ -29,14 +30,18 @@ class TableController extends Controller
         // Scoped find → the outlet must belong to this tenant.
         $outlet = Outlet::findOrFail($validated['outlet_id']);
 
-        $count = $action->handle(
-            $outlet,
-            $validated['prefix'],
-            $validated['from'],
-            $validated['to'],
-            $validated['zone'] ?? null,
-            $validated['seats'],
-        );
+        try {
+            $count = $action->handle(
+                $outlet,
+                $validated['prefix'],
+                $validated['from'],
+                $validated['to'],
+                $validated['zone'] ?? null,
+                $validated['seats'],
+            );
+        } catch (PlanLimitException $e) {
+            return back()->withErrors(['plan' => $e->getMessage()]);
+        }
 
         return back()->with('status', "{$count} tables created.");
     }

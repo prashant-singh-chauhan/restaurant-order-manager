@@ -1,7 +1,9 @@
 <?php
 
+use App\Exceptions\PlanLimitException;
 use App\Models\Outlet;
 use App\Models\User;
+use App\Services\PlanGate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -116,6 +118,14 @@ new class extends Component
             $user = User::findOrFail($this->editingId);
             $user->update($attributes);
         } else {
+            try {
+                app(PlanGate::class)->ensureWithinLimit(auth()->user()->restaurant, 'staff');
+            } catch (PlanLimitException $e) {
+                $this->addError('staff', $e->getMessage());
+
+                return;
+            }
+
             // PIN-login staff never use a password, but the column is required —
             // give them an unguessable one they can never sign in with.
             $attributes['password'] ??= Str::random(40);

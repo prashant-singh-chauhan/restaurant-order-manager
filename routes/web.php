@@ -102,7 +102,7 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
 
     Route::view('/owner', 'dashboards.owner')->middleware('role:owner')->name('dashboard.owner');
     Route::view('/reception', 'dashboards.reception')->middleware('role:receptionist')->name('dashboard.reception');
-    Route::view('/kitchen', 'dashboards.kitchen')->middleware('role:kitchen')->name('dashboard.kitchen');
+    Route::view('/kitchen', 'dashboards.kitchen')->middleware(['role:kitchen', 'feature:kds'])->name('dashboard.kitchen');
     Route::view('/waiter', 'dashboards.waiter')->middleware('role:waiter')->name('dashboard.waiter');
     Route::view('/admin', 'dashboards.admin')->middleware('role:super-admin')->name('dashboard.admin');
 });

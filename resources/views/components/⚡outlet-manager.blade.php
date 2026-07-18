@@ -1,6 +1,8 @@
 <?php
 
+use App\Exceptions\PlanLimitException;
 use App\Models\Outlet;
+use App\Services\PlanGate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -48,6 +50,14 @@ new class extends Component
                 'address' => $this->address ?: null,
             ]);
         } else {
+            try {
+                app(PlanGate::class)->ensureWithinLimit(auth()->user()->restaurant, 'outlets');
+            } catch (PlanLimitException $e) {
+                $this->addError('name', $e->getMessage());
+
+                return;
+            }
+
             Outlet::create([
                 'name' => $this->name,
                 'address' => $this->address ?: null,
