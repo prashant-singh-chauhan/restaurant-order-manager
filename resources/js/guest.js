@@ -22,6 +22,8 @@ Alpine.data('guestMenu', () => ({
     sheetQty: 1,
     sheetNotes: '',
     showCart: false,
+    showService: false,
+    serviceToast: '',
 
     async init() {
         await Promise.all([this.loadMenu(), this.loadSession()]);
@@ -183,6 +185,29 @@ Alpine.data('guestMenu', () => ({
 
     removeLine(index) {
         this.cart.splice(index, 1);
+    },
+
+    async requestService(type) {
+        try {
+            const res = await fetch('/api/guest/service', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ type }),
+            });
+
+            if (res.ok) {
+                this.showService = false;
+                this.serviceToast = 'Staff have been notified';
+                setTimeout(() => (this.serviceToast = ''), 2500);
+            }
+        } catch (e) {
+            // ignore — the throttle or a dropped request; the guest can retry
+        }
     },
 
     async placeOrder() {

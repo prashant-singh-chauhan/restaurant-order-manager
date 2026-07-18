@@ -7,9 +7,17 @@
                     <p class="text-[11px] font-medium uppercase tracking-[0.2em] text-primary/70">Now serving</p>
                     <h1 class="truncate font-display text-xl leading-tight">{{ $session->restaurant->name }}</h1>
                 </div>
-                <div class="shrink-0 rounded-2xl border border-white/10 bg-base-200/60 px-3 py-1.5 text-right">
-                    <div class="text-[10px] uppercase tracking-wider opacity-50">{{ $session->table->name }} · code</div>
-                    <div class="font-mono text-sm tracking-[0.3em] text-primary">{{ $session->share_code }}</div>
+                <div class="flex shrink-0 items-center gap-2">
+                    <button
+                        type="button"
+                        x-on:click="showService = true"
+                        class="rounded-2xl border border-white/10 bg-base-200/60 px-3 py-2 text-sm font-medium transition active:scale-95 hover:border-primary/40"
+                        aria-label="Call for service"
+                    >🔔 Service</button>
+                    <div class="rounded-2xl border border-white/10 bg-base-200/60 px-3 py-1.5 text-right">
+                        <div class="text-[10px] uppercase tracking-wider opacity-50">{{ $session->table->name }} · code</div>
+                        <div class="font-mono text-sm tracking-[0.3em] text-primary">{{ $session->share_code }}</div>
+                    </div>
                 </div>
             </div>
 
@@ -330,6 +338,35 @@
                     <span x-show="placing" class="loading loading-spinner loading-sm"></span>
                 </button>
             </div>
+        </div>
+        {{-- Service request sheet --}}
+        <div x-show="showService" x-transition.opacity class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" x-on:click="showService = false"></div>
+        <div
+            x-show="showService"
+            x-transition:enter="transition motion-safe:duration-300 ease-out"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            x-transition:leave="transition motion-safe:duration-200 ease-in"
+            x-transition:leave-start="translate-y-0"
+            x-transition:leave-end="translate-y-full"
+            class="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-2xl rounded-t-3xl border-t border-white/10 bg-base-200 p-5 pb-8"
+        >
+            <div class="mx-auto mb-4 h-1.5 w-10 rounded-full bg-white/15"></div>
+            <h3 class="font-display text-xl">Need something?</h3>
+            <div class="mt-4 grid grid-cols-2 gap-3">
+                <button type="button" x-on:click="requestService('waiter')" class="rounded-2xl border border-white/10 bg-base-300/40 p-4 text-left transition hover:border-primary/40 active:scale-95">🙋 Call waiter</button>
+                <button type="button" x-on:click="requestService('water')" class="rounded-2xl border border-white/10 bg-base-300/40 p-4 text-left transition hover:border-primary/40 active:scale-95">💧 Water</button>
+                <button type="button" x-on:click="requestService('cutlery')" class="rounded-2xl border border-white/10 bg-base-300/40 p-4 text-left transition hover:border-primary/40 active:scale-95">🍴 Cutlery</button>
+                <button type="button" x-on:click="requestService('cleanup')" class="rounded-2xl border border-white/10 bg-base-300/40 p-4 text-left transition hover:border-primary/40 active:scale-95">🧹 Clean table</button>
+            </div>
+            <div class="modal-action">
+                <button type="button" x-on:click="showService = false" class="btn btn-ghost btn-sm">Close</button>
+            </div>
+        </div>
+
+        {{-- Confirmation toast --}}
+        <div x-show="serviceToast" x-transition class="fixed inset-x-0 top-4 z-[60] mx-auto flex max-w-2xl justify-center px-4">
+            <div class="alert alert-success w-auto shadow-lg"><span x-text="serviceToast"></span></div>
         </div>
     </div>
 </x-layouts.guest>
