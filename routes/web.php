@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
+use App\Http\Controllers\BillingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuestApiController;
 use App\Http\Controllers\GuestSessionController;
@@ -57,6 +58,11 @@ Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->
 // is gated to its role so a role cannot reach another's.
 Route::middleware(['auth', 'active.restaurant'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Void requires a manager PIN in the request, so any staff device may call it.
+    Route::post('/billing/items/{item}/void', [BillingController::class, 'voidItem'])
+        ->middleware('throttle:10,1')
+        ->name('billing.items.void');
 
     Route::view('/onboarding', 'onboarding')->middleware('role:owner')->name('onboarding');
     Route::view('/menu', 'menu')->middleware('role:owner')->name('menu');

@@ -37,14 +37,14 @@ class DemoRestaurantSeeder extends Seeder
             'email' => 'admin@dinesync.test',
         ]);
 
-        // Password-login staff.
-        User::factory()->forRestaurant($restaurant)->role('owner')->create([
+        // Password-login staff; managers also carry a PIN for void/discount overrides.
+        User::factory()->forRestaurant($restaurant)->role('owner')->withPin('9999')->create([
             'name' => 'Demo Owner',
             'email' => 'owner@dinesync.test',
             'outlet_id' => $outlet->id,
         ]);
 
-        User::factory()->forRestaurant($restaurant)->role('receptionist')->create([
+        User::factory()->forRestaurant($restaurant)->role('receptionist')->withPin('8888')->create([
             'name' => 'Demo Receptionist',
             'email' => 'reception@dinesync.test',
             'outlet_id' => $outlet->id,

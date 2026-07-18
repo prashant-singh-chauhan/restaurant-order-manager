@@ -27,7 +27,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
-| 6 | Billing & Invoices | 🟡 In progress — Slice 1 (tax engine + gapless numbering) green |
+| 6 | Billing & Invoices | 🟡 In progress — Slices 1–2 green (tax, numbering, settle, void, Z-report) |
 | 7 | Payments | ⬜ Not started |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
@@ -696,8 +696,11 @@ subtotal/discount/service_charge/tax/tax_breakup/rounding/total** (guest, recept
 `invoices` (session_id UNIQUE, per-restaurant unique `invoice_no`) + `invoice_counters`; `Invoice::nextNumber`
 (counter + `lockForUpdate`, gapless per fiscal year); `GenerateInvoiceAction` (one invoice/session);
 `RequestBillAction` (→ bill_requested + `BillRequested`, and `PlaceOrderRoundAction` now blocks rounds on a
-non-open tab). **Slice 2** (settle, void/discount + manager PIN, Z-report) and **Slice 3** (billing UI +
-80mm thermal + invoice PDF) remain. Branch: `phase-6-billing`.
+non-open tab). Slice 2 (132 tests green): `SettleInvoiceAction` (mark paid → close session → free table),
+`ManagerPin::verify` + `VoidOrderItemAction` (manager-PIN gated void → `activity_logs`) via
+`POST /billing/items/{item}/void`, and `ZReportService` (paid sales by mode, tax, voids). Demo managers
+seeded with PINs (owner 9999, receptionist 8888). **Manager discount deferred** (Phase 8 coupons fill the
+discount field). **Slice 3** (billing UI + 80mm thermal + invoice PDF) remains. Branch: `phase-6-billing`.
 
 **Objective:** A legally correct, sequentially numbered GST invoice — printed on 80mm thermal,
 PDF'd, and reconciled against the same totals the guest saw.
@@ -739,7 +742,9 @@ PDF'd, and reconciled against the same totals the guest saw.
 - [x] Pest: GST breakup correct for `tax_mode=gst` (CGST/SGST split); `none` yields zero tax. `TaxCalculator`.
 - [x] Pest: a session already invoiced cannot be invoiced twice (fast-path + `session_id` UNIQUE).
 - [x] Pest: new round after `bill_requested` → rejected (`PlaceOrderRoundAction` isOpen guard; `RequestBillAction`).
-- [ ] Pest: void without manager PIN → 403; with PIN → `activity_logs` row written. *(Slice 2)*
+- [x] Pest: void without manager PIN → 403; with PIN → `activity_logs` row written. `tests/Feature/BillingSettleTest.php`
+      (`ManagerPin::verify` + `VoidOrderItemAction`; `POST /billing/items/{item}/void`). Also: settle closes the
+      session + frees the table; Z-report aggregates paid sales by mode (`SettleInvoiceAction`, `ZReportService`).
 - [ ] Manual: print to an 80mm thermal — GST breakup, sequential number, legible.
 
 ---
