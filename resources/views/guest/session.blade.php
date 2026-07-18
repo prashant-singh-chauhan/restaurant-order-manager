@@ -129,9 +129,23 @@
                     </template>
                 </div>
 
-                <div class="mt-4 flex items-center justify-between border-t border-white/5 pt-3">
-                    <span class="text-sm opacity-60">Total so far</span>
-                    <span class="font-display text-xl text-primary" x-text="'₹' + (session.totals ? session.totals.total : '0.00')"></span>
+                <div class="mt-4 space-y-1.5 border-t border-white/5 pt-3 text-sm">
+                    <div class="flex items-center justify-between">
+                        <span class="opacity-60">Subtotal</span>
+                        <span x-text="'₹' + (session.totals ? session.totals.subtotal : '0.00')"></span>
+                    </div>
+                    <div x-show="session.totals && parseFloat(session.totals.service_charge) > 0" class="flex items-center justify-between">
+                        <span class="opacity-60">Service charge</span>
+                        <span x-text="'₹' + (session.totals ? session.totals.service_charge : '0.00')"></span>
+                    </div>
+                    <div x-show="session.totals && parseFloat(session.totals.tax) > 0" class="flex items-center justify-between">
+                        <span class="opacity-60">Tax</span>
+                        <span x-text="'₹' + (session.totals ? session.totals.tax : '0.00')"></span>
+                    </div>
+                    <div class="flex items-center justify-between border-t border-white/5 pt-2">
+                        <span class="font-medium">Total</span>
+                        <span class="font-display text-xl text-primary" x-text="'₹' + (session.totals ? session.totals.total : '0.00')"></span>
+                    </div>
                 </div>
                 <p class="mt-3 text-center text-sm text-base-content/40">Still hungry? Add more above — one bill, no waiting.</p>
             </div>

@@ -23,6 +23,7 @@ class DemoRestaurantSeeder extends Seeder
             'plan_id' => $plan->id,
             'name' => 'DineSync Demo',
             'slug' => 'dinesync-demo',
+            'service_charge_pct' => 10, // so the demo bill shows a service charge line
         ]);
 
         $outlet = Outlet::factory()->create([
