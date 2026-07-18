@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SettleInvoiceAction
 {
-    public function handle(Invoice $invoice, PaymentMode $mode, User $settledBy): Invoice
+    public function handle(Invoice $invoice, PaymentMode $mode, ?User $settledBy = null): Invoice
     {
         if ($invoice->status === InvoiceStatus::Paid) {
             return $invoice;
@@ -28,7 +28,7 @@ class SettleInvoiceAction
                 'status' => InvoiceStatus::Paid,
                 'payment_mode' => $mode,
                 'paid_at' => now(),
-                'settled_by_user_id' => $settledBy->id,
+                'settled_by_user_id' => $settledBy?->id,
             ]);
 
             $session = $invoice->session;

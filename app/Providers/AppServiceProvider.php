@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\PaymentGateway;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
@@ -14,6 +15,7 @@ use App\Policies\OutletPolicy;
 use App\Policies\RestaurantPolicy;
 use App\Policies\TablePolicy;
 use App\Policies\UserPolicy;
+use App\Services\Payments\RazorpayGateway;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +29,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // The one payment provider, resolved from config. Bound behind the
+        // contract so the payment core never names Razorpay and tests can swap it.
+        $this->app->singleton(PaymentGateway::class, function (): RazorpayGateway {
+            return new RazorpayGateway(
+                key: (string) config('services.razorpay.key'),
+                secret: (string) config('services.razorpay.secret'),
+                webhookSecret: (string) config('services.razorpay.webhook_secret'),
+            );
+        });
     }
 
     /**

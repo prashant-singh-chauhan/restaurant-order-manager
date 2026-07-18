@@ -28,7 +28,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
-| 7 | Payments | ⬜ Not started |
+| 7 | Payments | 🟡 In progress — Slice 1 green (webhook idempotency, HMAC, cash-vs-online race) |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
 | 10 | Gemini AI Layer | ⬜ Not started |
@@ -756,25 +756,36 @@ PDF'd, and reconciled against the same totals the guest saw.
 
 ## Phase 7 — Payments
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (141 tests green). The payment core:
+`payments` + `webhook_events` schema, HTTP-based Razorpay driver behind a `PaymentGateway`
+contract, `PrepareBillAction`, the HMAC-verified idempotent webhook, and the cash-vs-online
+race decided under a row lock. Slices 2 (reconciliation, split bill, reopen) and 3 (guest pay
+UI) remain. Branch: `phase-7-payments`.
+
+> **Dependency deviation (approved default):** the roadmap called for `razorpay/razorpay` +
+> `stripe/stripe-php`. We ship **no SDK** instead — Razorpay's plain REST API over Laravel's
+> `Http` client, and HMAC via `hash_hmac`. Nothing new enters the dependency tree, every gateway
+> call is `Http::fake()`-able, and the provider sits behind `App\Contracts\PaymentGateway` so an
+> official SDK can be dropped in later without touching the payment core.
 
 **Objective:** Pay-at-table via UPI/card that survives replays, races, and missing webhooks.
 
 **Database & Schema Requirements**
-- `payments` (spec §3.13): `UNIQUE(gateway, gateway_ref)` — **this constraint is the webhook
+- [x] `payments` (spec §3.13): `UNIQUE(gateway, gateway_ref)` — **this constraint is the webhook
   replay defence**; many rows per invoice for splits.
-- `webhook_events` (spec §3.19): `event_id` UNIQUE, insert-first → replays provably idempotent.
-- Add `razorpay/razorpay`, `stripe/stripe-php`.
+- [x] `webhook_events` (spec §3.19): `event_id` UNIQUE, insert-first → replays provably idempotent.
+- [x] ~~Add `razorpay/razorpay`, `stripe/stripe-php`.~~ Superseded — HTTP driver, no SDK (see note above).
 
 **Backend Logic & Architecture**
-- `PrepareBill` job — pre-creates the gateway order at *bill request* time, not at pay time, so
-  checkout opens with zero server calls (guide Round 7.1). `firstOrCreate` = idempotent.
-- Webhook controllers — **verify HMAC before parsing**, respond <2s, queue everything else.
-- `SettleInvoice` — `lockForUpdate()` on the invoice; cash-vs-online race → one winner, loser
-  auto-refunds (guide Round 7.4).
-- `ReconcilePayments` scheduled job — 2-min sweep against the gateway fetch API for lost webhooks.
-- Split bill: equal / by-item / custom.
-- Reopen flow: voids the gateway order, re-runs `PrepareBill`.
+- [x] `PrepareBillAction` — pre-creates the gateway order at *bill request* time, not at pay time, so
+  checkout opens with zero server calls (guide Round 7.1). Idempotent on `gateway_order_id`.
+- [x] Webhook controller — **verifies HMAC before parsing**, banks the event insert-first, then
+  queues the settlement (`ProcessGatewayWebhook` → `ProcessPaymentCapturedAction`) so it answers <2s.
+- [x] `SettleInvoice` — `lockForUpdate()` on the invoice; cash-vs-online race → one winner, loser
+  auto-refunds (guide Round 7.4). Refund is issued *after* commit — never across a row lock.
+- [ ] `ReconcilePayments` scheduled job — 2-min sweep against the gateway fetch API for lost webhooks. *(Slice 2)*
+- [ ] Split bill: equal / by-item / custom. *(Slice 2)*
+- [ ] Reopen flow: voids the gateway order, re-runs `PrepareBill`. *(Slice 2)*
 
 **UI & Styling (daisyUI)**
 - Guest pay screen: total `stat`, **UPI intent buttons above the card sheet** (GPay/PhonePe/Paytm),
@@ -784,12 +795,12 @@ PDF'd, and reconciled against the same totals the guest saw.
 - Reception: payment status `badge`, refund `modal` with reason.
 
 **Validation / Verification Checklist**
-- [ ] Pest: webhook replayed 5× → **one** `Payment` row (UNIQUE + insert-first hold).
-- [ ] Pest: invalid HMAC → 400, nothing persisted.
-- [ ] Pest: cash-vs-online race → one winner; loser refunded; invoice paid exactly once.
-- [ ] Pest: `PaymentSucceeded` closes the session and frees the table.
-- [ ] Pest: split payments sum to the invoice total; partial payment leaves `pending_payment`.
-- [ ] Pest: reconciliation recovers a payment whose webhook never arrived.
+- [x] Pest: webhook replayed 5× → **one** `Payment` row (UNIQUE + insert-first hold). `PaymentWebhookTest`
+- [x] Pest: invalid HMAC → 400, nothing persisted. `PaymentWebhookTest`
+- [x] Pest: cash-vs-online race → one winner; loser refunded; invoice paid exactly once. `PaymentWebhookTest`
+- [x] Pest: `PaymentSucceeded` closes the session and frees the table. `PaymentWebhookTest`
+- [ ] Pest: split payments sum to the invoice total; partial payment leaves `pending_payment`. *(Slice 2)*
+- [ ] Pest: reconciliation recovers a payment whose webhook never arrived. *(Slice 2)*
 - [ ] Manual (gateway test mode): UPI success · card failure · replay · race — per guide Round 7.
 - [ ] Manual: checkout opens **< 300ms**; paid → all screens **< 1s** (spec §9).
 
