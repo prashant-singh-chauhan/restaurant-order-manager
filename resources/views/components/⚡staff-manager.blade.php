@@ -4,6 +4,7 @@ use App\Exceptions\PlanLimitException;
 use App\Models\Outlet;
 use App\Models\User;
 use App\Services\PlanGate;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -77,26 +78,87 @@ new class extends Component
     }
 
     /**
+     * Switching role changes which credential applies — drop the other so a stray
+     * value (e.g. a PIN typed before switching to a password role) can't fail
+     * validation or be saved.
+     */
+    public function updatedRole(): void
+    {
+        if ($this->usesPassword()) {
+            $this->pin = '';
+        } else {
+            $this->password = '';
+        }
+    }
+
+    private function usesPassword(): bool
+    {
+        return in_array($this->role, ['owner', 'receptionist'], true);
+    }
+
+    /**
+     * Rules are built conditionally rather than with `nullable`: Livewire keeps
+     * empty fields as "" (not null), so a `nullable` credential would still trip
+     * `min`/`digits`. Here an optional credential is validated only when provided.
+     *
      * @return array<string, mixed>
      */
     protected function rules(): array
     {
-        $passwordRole = in_array($this->role, ['owner', 'receptionist'], true);
-
-        return [
+        $rules = [
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($this->editingId)],
             'role' => ['required', Rule::in(self::ASSIGNABLE)],
-            // New account: password-login roles need a password, PIN-login roles need a 4-digit PIN.
-            'password' => [$passwordRole && ! $this->editingId ? 'required' : 'nullable', 'string', 'min:8'],
-            'pin' => [! $passwordRole && ! $this->editingId ? 'required' : 'nullable', 'digits:4'],
             'zone' => ['nullable', 'string', 'max:32'],
             'outletId' => ['nullable', Rule::exists('outlets', 'id')->where('restaurant_id', auth()->user()->restaurant_id)],
         ];
+
+        if ($this->usesPassword()) {
+            // Password required for a new manager; on edit, only if changing it.
+            if (! $this->editingId || filled($this->password)) {
+                $rules['password'] = ['required', 'string', 'min:8'];
+            }
+        } else {
+            // PIN required for a new PIN-login staffer; on edit, only if changing it.
+            if (! $this->editingId || filled($this->pin)) {
+                $rules['pin'] = ['required', 'digits:4', $this->uniquePinRule()];
+            }
+        }
+
+        return $rules;
+    }
+
+    /**
+     * A PIN must be unique within the restaurant — PIN login resolves a user by
+     * it, so duplicates would be ambiguous. PINs are hashed, so uniqueness is
+     * checked with Hash::check, not a DB unique index.
+     */
+    private function uniquePinRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            $clash = User::withoutGlobalScopes()
+                ->where('restaurant_id', auth()->user()->restaurant_id)
+                ->when($this->editingId, fn ($query) => $query->whereKeyNot($this->editingId))
+                ->whereNotNull('pin')
+                ->get()
+                ->contains(fn (User $user) => Hash::check($value, $user->pin));
+
+            if ($clash) {
+                $fail(__('That PIN is already used by another staff member.'));
+            }
+        };
     }
 
     public function save(): void
     {
+        $this->outletId = $this->outletId ?: null; // "— None —" → null, never 0
+        // Drop whichever credential this role doesn't use, so a stray value never
+        // blocks the save or gets persisted.
+        if ($this->usesPassword()) {
+            $this->pin = '';
+        } else {
+            $this->password = '';
+        }
         $this->validate();
 
         $attributes = [
@@ -199,6 +261,14 @@ new class extends Component
             <div class="modal-box">
                 <h3 class="font-display text-lg">{{ $editingId ? 'Edit staff' : 'Add staff' }}</h3>
 
+                @if ($errors->any())
+                    <div class="alert alert-error mt-3 py-2 text-sm">
+                        <ul class="list-disc pl-4">
+                            @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+                        </ul>
+                    </div>
+                @endif
+
                 <div class="mt-4 grid grid-cols-2 gap-3">
                     <label class="block">
                         <span class="mb-1 block text-sm opacity-70">Name</span>
@@ -229,7 +299,7 @@ new class extends Component
 
                     @if (in_array($role, ['owner', 'receptionist']))
                         <label class="col-span-2 block">
-                            <span class="mb-1 block text-sm opacity-70">Password {{ $editingId ? '(leave blank to keep)' : '' }}</span>
+                            <span class="mb-1 block text-sm opacity-70">Password {{ $editingId ? '(leave blank to keep)' : '(min 8 characters)' }}</span>
                             <input type="password" wire:model="password" class="input input-bordered w-full">
                             @error('password')<span class="text-xs text-error">{{ $message }}</span>@enderror
                         </label>

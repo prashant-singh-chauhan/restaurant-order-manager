@@ -76,6 +76,79 @@ it('will not let an owner deactivate their own account', function () {
     expect($owner->fresh()->is_active)->toBeTrue();
 });
 
+it('adds a receptionist with a password', function () {
+    $owner = User::factory()->forRestaurant(Restaurant::factory()->create())->role('owner')->create();
+    $this->actingAs($owner);
+
+    Livewire::test('staff-manager')
+        ->call('create')
+        ->set('name', 'Rita')
+        ->set('email', 'rita@floor.test')
+        ->set('role', 'receptionist')
+        ->set('password', 'password123')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $rita = User::withoutGlobalScopes()->where('email', 'rita@floor.test')->first();
+
+    expect($rita)->not->toBeNull()
+        ->and($rita->hasRole('receptionist'))->toBeTrue()
+        ->and(Hash::check('password123', $rita->password))->toBeTrue();
+});
+
+it('errors clearly on a too-short password instead of doing nothing', function () {
+    $owner = User::factory()->forRestaurant(Restaurant::factory()->create())->role('owner')->create();
+    $this->actingAs($owner);
+
+    Livewire::test('staff-manager')
+        ->call('create')
+        ->set('name', 'Rita')
+        ->set('email', 'rita@floor.test')
+        ->set('role', 'receptionist')
+        ->set('password', 'short')
+        ->call('save')
+        ->assertHasErrors('password');
+
+    expect(User::withoutGlobalScopes()->where('email', 'rita@floor.test')->exists())->toBeFalse();
+});
+
+it('adds a receptionist even after a PIN was typed under the default waiter role', function () {
+    $owner = User::factory()->forRestaurant(Restaurant::factory()->create())->role('owner')->create();
+    $this->actingAs($owner);
+
+    // Reproduces the report: type a PIN while role is waiter, then switch to
+    // receptionist. The stray PIN must not block the password-based save.
+    Livewire::test('staff-manager')
+        ->call('create')
+        ->set('pin', '12')            // typed while default role = waiter
+        ->set('role', 'receptionist') // switching clears the stray PIN
+        ->set('name', 'Rita')
+        ->set('email', 'rita2@floor.test')
+        ->set('password', 'password123')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(User::withoutGlobalScopes()->where('email', 'rita2@floor.test')->first()?->hasRole('receptionist'))->toBeTrue();
+});
+
+it('rejects a PIN already used by another staff member in the restaurant', function () {
+    $restaurant = Restaurant::factory()->create();
+    $owner = User::factory()->forRestaurant($restaurant)->role('owner')->create();
+    User::factory()->forRestaurant($restaurant)->role('waiter')->withPin('4321')->create();
+    $this->actingAs($owner);
+
+    Livewire::test('staff-manager')
+        ->call('create')
+        ->set('name', 'Dup')
+        ->set('email', 'dup@floor.test')
+        ->set('role', 'kitchen')
+        ->set('pin', '4321') // clashes
+        ->call('save')
+        ->assertHasErrors('pin');
+
+    expect(User::withoutGlobalScopes()->where('email', 'dup@floor.test')->exists())->toBeFalse();
+});
+
 it('blocks a non-owner from the outlets and staff screens', function () {
     $restaurant = Restaurant::factory()->create();
     $waiter = User::factory()->forRestaurant($restaurant)->role('waiter')->create();
