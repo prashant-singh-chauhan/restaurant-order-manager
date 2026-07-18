@@ -14,15 +14,29 @@
 
                 <label class="flex flex-col gap-1">
                     <span class="text-sm font-medium">Restaurant</span>
-                    <input
-                        type="text"
-                        name="restaurant"
-                        value="{{ old('restaurant') }}"
-                        required
-                        autocomplete="off"
-                        placeholder="restaurant-slug"
-                        class="input w-full"
-                    >
+                    @if (($lockedSlug ?? null))
+                        {{-- Resolved from the subdomain — locked so staff can't mistype it. --}}
+                        <input
+                            type="text"
+                            name="restaurant"
+                            value="{{ $lockedSlug }}"
+                            readonly
+                            class="input input-disabled w-full"
+                        >
+                        @if (($restaurantName ?? null))
+                            <span class="text-xs opacity-60">{{ $restaurantName }}</span>
+                        @endif
+                    @else
+                        <input
+                            type="text"
+                            name="restaurant"
+                            value="{{ old('restaurant') }}"
+                            required
+                            autocomplete="off"
+                            placeholder="restaurant-slug"
+                            class="input w-full"
+                        >
+                    @endif
                 </label>
 
                 <input type="hidden" name="pin" id="pin-value" value="">

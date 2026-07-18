@@ -16,14 +16,19 @@ use Illuminate\View\View;
  * PIN login for floor staff (waiter / kitchen). A 4-digit PIN identifies a user
  * within one restaurant. The route is throttled by the `pin-login` limiter
  * (AppServiceProvider) — a 4-digit secret is brute-forceable in seconds without
- * it. Phase 9's subdomain routing will supply the restaurant implicitly; until
- * then it is entered as a slug (no tenant enumeration).
+ * it. On a tenant subdomain ({slug}.dinesync.app) the restaurant is supplied
+ * implicitly and the field is locked; on the bare domain it is typed as a slug.
  */
 class PinLoginController extends Controller
 {
-    public function showPinForm(): View
+    public function showPinForm(Request $request): View
     {
-        return view('auth.pin');
+        $restaurant = $this->restaurantFromSubdomain($request);
+
+        return view('auth.pin', [
+            'lockedSlug' => $restaurant?->slug,
+            'restaurantName' => $restaurant?->name,
+        ]);
     }
 
     public function pinLogin(Request $request): RedirectResponse
@@ -33,9 +38,13 @@ class PinLoginController extends Controller
             'pin' => ['required', 'digits:4'],
         ]);
 
+        // The subdomain is authoritative when present — a tampered readonly field
+        // can never switch tenants.
+        $slug = $this->restaurantFromSubdomain($request)?->slug ?? $validated['restaurant'];
+
         $restaurant = Restaurant::query()
             ->where('is_active', true)
-            ->where('slug', $validated['restaurant'])
+            ->where('slug', $slug)
             ->first();
 
         $user = $restaurant
@@ -57,5 +66,28 @@ class PinLoginController extends Controller
         $request->session()->regenerate();
 
         return redirect()->intended(route('dashboard'));
+    }
+
+    /**
+     * Resolve the active restaurant from a `{slug}.dinesync.app` host, or null on
+     * the bare domain / an unknown slug.
+     */
+    private function restaurantFromSubdomain(Request $request): ?Restaurant
+    {
+        $host = $request->getHost();
+        $root = (string) config('app.tenant_domain');
+        $suffix = '.'.$root;
+
+        if ($root === '' || ! str_ends_with($host, $suffix)) {
+            return null;
+        }
+
+        $slug = substr($host, 0, -strlen($suffix));
+
+        if ($slug === '') {
+            return null;
+        }
+
+        return Restaurant::where('slug', $slug)->where('is_active', true)->first();
     }
 }
