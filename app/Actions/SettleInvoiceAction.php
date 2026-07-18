@@ -8,6 +8,7 @@ use App\Enums\SessionStatus;
 use App\Enums\TableStatus;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Services\LoyaltyService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,6 +39,10 @@ class SettleInvoiceAction
                 $session->table?->update(['status' => TableStatus::Free]);
             }
         });
+
+        // Award loyalty points (no-op unless the plan has loyalty and the tab
+        // carries a guest phone; idempotent per invoice).
+        app(LoyaltyService::class)->earnFor($invoice);
 
         return $invoice;
     }

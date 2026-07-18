@@ -32,7 +32,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
 | 10 | Gemini AI Layer | ✅ Complete — 213 tests green (enrichment, sentiment, grounded assistant, upsell) |
-| 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
+| 11 | Loyalty, Analytics & Hardening | 🟡 In progress — Slice 1 green (loyalty ledger, earn/redeem, tiers) |
 
 Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
 
@@ -1004,19 +1004,24 @@ and the **"AI-estimated" calorie disclaimer**. Branch: `phase-10-ai`.
 
 ## Phase 11 — Loyalty, Engagement, Analytics & Production Hardening
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (243 tests green). Loyalty core: `loyalty_accounts` +
+`loyalty_transactions` signed ledger, `LoyaltyService` (earn on settlement, redeem-never-negative,
+balance_after under a row lock, tier from lifetime points), wired into `SettleInvoiceAction`
+(loyalty-plan + guest-phone gated, idempotent per invoice). Slices 2 (stock + analytics) and 3
+(privacy + hardening) remain. Branch: `phase-11-loyalty`.
 
 **Objective:** Retention features, owner intelligence, and a deployment that survives a Saturday
 night service.
 
 **Database & Schema Requirements**
-- `loyalty_accounts` / `loyalty_transactions` (spec §3.17) — phone UNIQUE per restaurant, points,
-  tier, birthday; signed points with `balance_after` for auditability.
+- [x] `loyalty_accounts` / `loyalty_transactions` (spec §3.17) — phone UNIQUE per restaurant, points
+  (balance) + lifetime_points, tier, birthday; signed points with `balance_after` for auditability.
 - Reservations/waitlist tables (spec §3.11 extras).
 - `menu_items.stock_count` hooks (column exists from Phase 2).
 
 **Backend Logic & Architecture**
-- Phone/OTP login → loyalty binding; points per ₹, tiers, birthday rewards.
+- [~] Loyalty binding by guest phone; points per ₹, tiers, redeem. `LoyaltyService` done.
+  *(Phone/OTP login + birthday rewards are follow-ons.)*
 - Gamification: post-payment scratch card, streaks.
 - WhatsApp Business API: bill delivery, order-ready alerts, win-back campaigns (plan-gated).
 - Analytics: revenue, AOV, table turnover, peak-hour heatmap, top/dead dishes, multi-outlet roll-up.
@@ -1037,9 +1042,9 @@ night service.
 - **Narrow `themes: all` to the shipped set** (§0.2) and re-measure the CSS bundle.
 
 **Validation / Verification Checklist**
-- [ ] Pest: points earned on settlement; `balance_after` correct across a transaction chain.
-- [ ] Pest: redemption cannot drive a balance negative.
-- [ ] Pest: tier promotion at the threshold.
+- [x] Pest: points earned on settlement; `balance_after` correct across a transaction chain. `LoyaltyTest`
+- [x] Pest: redemption cannot drive a balance negative. `LoyaltyTest`
+- [x] Pest: tier promotion at the threshold. `LoyaltyTest`
 - [ ] Pest: `stock_count` 1 → 0 flips `is_available` and broadcasts.
 - [ ] Pest: GDPR/DPDP export returns all guest data; delete anonymises but preserves invoices
       (financial records must survive a deletion request).
