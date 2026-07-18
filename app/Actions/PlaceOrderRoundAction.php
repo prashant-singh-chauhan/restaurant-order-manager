@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Enums\OrderItemStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PlacedByType;
+use App\Events\OrderRoundPlaced;
 use App\Models\ItemAddon;
 use App\Models\ItemVariant;
 use App\Models\MenuItem;
@@ -50,7 +51,7 @@ class PlaceOrderRoundAction
         }
 
         try {
-            return DB::transaction(function () use ($session, $items, $idempotencyKey, $placedByType, $placedById, $notes) {
+            $order = DB::transaction(function () use ($session, $items, $idempotencyKey, $placedByType, $placedById, $notes) {
                 // Lock the session row so two rounds can't claim the same round_no.
                 $locked = TableSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
                 $roundNo = (int) $locked->orders()->max('round_no') + 1;
@@ -149,5 +150,10 @@ class PlaceOrderRoundAction
 
             throw $e;
         }
+
+        // Only a genuinely new round rings the bell — replays above return early.
+        OrderRoundPlaced::dispatch($order);
+
+        return $order;
     }
 }

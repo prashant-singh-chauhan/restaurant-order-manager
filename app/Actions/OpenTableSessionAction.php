@@ -4,6 +4,7 @@ namespace App\Actions;
 
 use App\Enums\SessionStatus;
 use App\Enums\TableStatus;
+use App\Events\TableOccupied;
 use App\Models\Table;
 use App\Models\TableSession;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,8 @@ class OpenTableSessionAction
 
             return $session;
         });
+
+        TableOccupied::dispatch($session);
 
         return [$session, $token];
     }
