@@ -23,9 +23,12 @@ class EnrichMenuItem
     {
         $this->credits->ensureAvailable($item->restaurant);
 
+        // Run synchronously: this is an interactive "✨ Generate" click, so the
+        // value must be ready when the request returns (no queue worker needed).
+        // The jobs stay queueable for any future bulk/background enrichment.
         match ($feature) {
-            AiFeature::EstimateNutrition => EstimateNutrition::dispatch($item),
-            AiFeature::GenerateDescription => GenerateDescription::dispatch($item),
+            AiFeature::EstimateNutrition => EstimateNutrition::dispatchSync($item),
+            AiFeature::GenerateDescription => GenerateDescription::dispatchSync($item),
             default => throw new InvalidArgumentException("Unsupported enrichment feature: {$feature->value}"),
         };
     }

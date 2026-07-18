@@ -11,11 +11,14 @@ use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Plan;
 use App\Models\Restaurant;
+use App\Models\User;
 use App\Services\ChargeAiCredit;
 use App\Services\GeminiService;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -81,16 +84,29 @@ it('does not dispatch when the plan has no AI credits, surfacing an upgrade', fu
     expect(fn () => app(EnrichMenuItem::class)->handle($item, AiFeature::EstimateNutrition))
         ->toThrow(AiCreditsExhaustedException::class);
 
-    Bus::assertNotDispatched(EstimateNutrition::class);
+    Bus::assertNotDispatchedSync(EstimateNutrition::class);
 });
 
-it('dispatches enrichment when credits remain', function () {
+it('runs enrichment synchronously when credits remain', function () {
     Bus::fake();
     $item = aiItem(aiCredits: 500);
 
     app(EnrichMenuItem::class)->handle($item, AiFeature::EstimateNutrition);
 
-    Bus::assertDispatched(EstimateNutrition::class);
+    Bus::assertDispatchedSync(EstimateNutrition::class);
+});
+
+it('populates the value in the editor when the owner clicks generate', function () {
+    $this->seed(RoleSeeder::class);
+    $item = aiItem();
+    fakeGemini(['calories' => 380, 'macros' => ['protein' => 12, 'carbs' => 40, 'fat' => 15]]);
+    $owner = User::factory()->forRestaurant($item->restaurant)->role('owner')->create();
+
+    Livewire::actingAs($owner)->test('menu-builder')
+        ->call('enrich', $item->id, 'estimate_nutrition')
+        ->assertHasNoErrors();
+
+    expect($item->fresh()->calories)->toBe(380);
 });
 
 it('retries a 429 rather than failing', function () {

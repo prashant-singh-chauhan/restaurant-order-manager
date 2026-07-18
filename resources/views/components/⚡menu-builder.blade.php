@@ -252,9 +252,12 @@ new class extends Component
 
         try {
             $action->handle($item, AiFeature::from($feature));
-            session()->flash('ai_status', '✨ Generating — the value will appear shortly.');
+            unset($this->categories); // pull the freshly-written value into the listing
+            session()->flash('ai_status', '✨ Updated with AI.');
         } catch (AiCreditsExhaustedException $e) {
             $this->addError('ai', $e->getMessage());
+        } catch (\App\Exceptions\GeminiException $e) {
+            $this->addError('ai', __('AI is unavailable right now — check the Gemini API key.'));
         }
     }
 
@@ -326,6 +329,14 @@ new class extends Component
                                             {{ $item->translate('name') }}
                                         </td>
                                         <td class="text-right">₹{{ $item->priceFor() }}</td>
+                                        <td class="max-w-xs">
+                                            @if ($item->translate('description'))
+                                                <div class="truncate text-xs opacity-60" title="{{ $item->translate('description') }}">{{ $item->translate('description') }}</div>
+                                            @endif
+                                            @if ($item->calories)
+                                                <span class="badge badge-ghost badge-xs" title="AI-estimated · approximate values">{{ $item->calories }} kcal</span>
+                                            @endif
+                                        </td>
                                         <td class="w-40 text-right">
                                             <button wire:click="toggleAvailability({{ $item->id }})"
                                                 class="btn btn-xs {{ $item->is_available ? 'btn-success' : 'btn-error' }}">
