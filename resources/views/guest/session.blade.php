@@ -117,9 +117,12 @@
                         <div>
                             <div class="mb-1 text-[11px] font-medium uppercase tracking-wider text-primary/60" x-text="'Round ' + round.round_no"></div>
                             <template x-for="line in round.items" :key="line.uuid">
-                                <div class="flex items-center justify-between py-1 text-sm">
-                                    <span class="text-base-content/80"><span x-text="line.qty"></span>× <span x-text="line.name"></span></span>
-                                    <span class="rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] capitalize opacity-70" x-text="line.status"></span>
+                                <div class="py-1 text-sm">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-base-content/80"><span x-text="line.qty"></span>× <span x-text="line.name"></span></span>
+                                        <span class="shrink-0 rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] capitalize opacity-70" x-text="line.status"></span>
+                                    </div>
+                                    <div x-show="line.addons && line.addons.length" class="pl-4 text-xs text-base-content/50" x-text="(line.addons || []).map(a => a.name).join(' · ')"></div>
                                 </div>
                             </template>
                         </div>
