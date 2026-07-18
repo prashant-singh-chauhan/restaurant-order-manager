@@ -113,16 +113,18 @@ it('throttles more than 10 rounds per hour', function () {
     placeRound([['item_uuid' => $item->uuid, 'qty' => 1]], 'k11')->assertStatus(429);
 });
 
-it('includes the service charge in the totals', function () {
+it('includes the service charge and GST in the totals', function () {
     [$session, $item] = seatedSession(price: 200, serviceCharge: 10);
 
     placeRound([['item_uuid' => $item->uuid, 'qty' => 1]])->assertSuccessful();
 
     $totals = $session->fresh()->computeTotals();
 
+    // 200 subtotal + 20 service (10%) + 10 GST (5%) = 230 (default tax_mode = gst)
     expect($totals['subtotal'])->toBe('200.00')
         ->and($totals['service_charge'])->toBe('20.00')
-        ->and($totals['total'])->toBe('220.00');
+        ->and($totals['tax'])->toBe('10.00')
+        ->and($totals['total'])->toBe('230.00');
 });
 
 it('serves the menu and session over the guest API', function () {

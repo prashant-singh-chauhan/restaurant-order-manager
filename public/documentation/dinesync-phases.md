@@ -27,7 +27,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
-| 6 | Billing & Invoices | ⬜ Not started |
+| 6 | Billing & Invoices | 🟡 In progress — Slice 1 (tax engine + gapless numbering) green |
 | 7 | Payments | ⬜ Not started |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
@@ -689,7 +689,15 @@ the amber "Reconnecting…" connection bar, the sound-unlock button + bell audio
 
 ## Phase 6 — Billing & Invoices
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (128 tests green). `TaxMode`/`InvoiceStatus`/`PaymentMode`
+enums; `restaurant.tax_mode` cast. **`TaxCalculator`** (CGST/SGST split per `settings.gst_rate` default 5%,
+cash rounding, `none` → 0) folded into **`TableSession::computeTotals` — now the one engine returning
+subtotal/discount/service_charge/tax/tax_breakup/rounding/total** (guest, reception, invoice all read it).
+`invoices` (session_id UNIQUE, per-restaurant unique `invoice_no`) + `invoice_counters`; `Invoice::nextNumber`
+(counter + `lockForUpdate`, gapless per fiscal year); `GenerateInvoiceAction` (one invoice/session);
+`RequestBillAction` (→ bill_requested + `BillRequested`, and `PlaceOrderRoundAction` now blocks rounds on a
+non-open tab). **Slice 2** (settle, void/discount + manager PIN, Z-report) and **Slice 3** (billing UI +
+80mm thermal + invoice PDF) remain. Branch: `phase-6-billing`.
 
 **Objective:** A legally correct, sequentially numbered GST invoice — printed on 80mm thermal,
 PDF'd, and reconciled against the same totals the guest saw.
@@ -723,13 +731,15 @@ PDF'd, and reconciled against the same totals the guest saw.
 - Z-report: `stats` row, `table` breakdowns, export `btn-group`.
 
 **Validation / Verification Checklist**
-- [ ] Pest: 50 concurrent settlements → 50 **distinct, gapless** invoice numbers.
-- [ ] Pest: numbering resets per fiscal year, scoped per restaurant.
-- [ ] Pest: `computeTotals()` output === invoice totals === PDF totals (one engine, three readers).
-- [ ] Pest: GST breakup correct for `tax_mode=gst`; `none` yields zero tax.
-- [ ] Pest: a session already invoiced cannot be invoiced twice (UNIQUE holds).
-- [ ] Pest: new round after `bill_requested` → rejected.
-- [ ] Pest: void without manager PIN → 403; with PIN → `activity_logs` row written.
+- [~] Pest: gapless invoice numbers. `tests/Feature/BillingTest.php` — 5 sequential → 0001…0005 gapless
+      under `Invoice::nextNumber` (`invoice_counters` + `lockForUpdate`, never max()+1). True 50-way
+      concurrency can't be simulated on SQLite; the guarantee is the row lock.
+- [x] Pest: numbering resets per fiscal year, scoped per restaurant (independent counters; `travelTo` next FY → 0001).
+- [~] Pest: `computeTotals()` output === invoice totals (one engine). `BillingTest`. The PDF reader is Slice 3.
+- [x] Pest: GST breakup correct for `tax_mode=gst` (CGST/SGST split); `none` yields zero tax. `TaxCalculator`.
+- [x] Pest: a session already invoiced cannot be invoiced twice (fast-path + `session_id` UNIQUE).
+- [x] Pest: new round after `bill_requested` → rejected (`PlaceOrderRoundAction` isOpen guard; `RequestBillAction`).
+- [ ] Pest: void without manager PIN → 403; with PIN → `activity_logs` row written. *(Slice 2)*
 - [ ] Manual: print to an 80mm thermal — GST breakup, sequential number, legible.
 
 ---

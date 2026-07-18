@@ -7,6 +7,7 @@ use App\Concerns\HasPublicUuid;
 use App\Enums\OrderItemStatus;
 use App\Enums\OrderStatus;
 use App\Enums\SessionStatus;
+use App\Services\TaxCalculator;
 use Database\Factories\TableSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -47,7 +48,10 @@ class TableSession extends Model
      * float. Rejected rounds and voided items are excluded. Tax is layered in by
      * Phase 6's TaxCalculator; it is 0 here.
      *
-     * @return array{subtotal: string, service_charge: string, tax: string, total: string}
+     * @return array{
+     *     subtotal: string, discount: string, service_charge: string,
+     *     tax: string, tax_breakup: array<string, mixed>, rounding: string, total: string
+     * }
      */
     public function computeTotals(): array
     {
@@ -82,12 +86,9 @@ class TableSession extends Model
         $serviceChargePct = (string) ($this->restaurant->service_charge_pct ?? '0');
         $serviceCharge = bcdiv(bcmul($subtotal, $serviceChargePct, 4), '100', 2);
 
-        return [
-            'subtotal' => $subtotal,
-            'service_charge' => $serviceCharge,
-            'tax' => '0.00', // Phase 6 TaxCalculator layers CGST/SGST in here
-            'total' => bcadd($subtotal, $serviceCharge, 2),
-        ];
+        // Tax + cash rounding live in one place — the TaxCalculator — so guest,
+        // reception, invoice and PDF never disagree.
+        return app(TaxCalculator::class)->for($this->restaurant, $subtotal, $serviceCharge);
     }
 
     /**

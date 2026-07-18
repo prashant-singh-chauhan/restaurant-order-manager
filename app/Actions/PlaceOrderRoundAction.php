@@ -50,6 +50,14 @@ class PlaceOrderRoundAction
             return $existing->load('items');
         }
 
+        // New rounds are only accepted while the tab is open (blocks ordering
+        // after the bill is requested or the session is closed).
+        if (! $session->isOpen()) {
+            throw ValidationException::withMessages([
+                'session' => __('This tab is no longer open for orders.'),
+            ]);
+        }
+
         try {
             $order = DB::transaction(function () use ($session, $items, $idempotencyKey, $placedByType, $placedById, $notes) {
                 // Lock the session row so two rounds can't claim the same round_no.

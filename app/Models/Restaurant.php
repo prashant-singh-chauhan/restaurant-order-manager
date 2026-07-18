@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\HasPublicUuid;
+use App\Enums\TaxMode;
 use Database\Factories\RestaurantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,6 +33,7 @@ class Restaurant extends Model
             'trial_ends_at' => 'datetime',
             'service_charge_pct' => 'decimal:2',
             'is_active' => 'boolean',
+            'tax_mode' => TaxMode::class,
         ];
     }
 
