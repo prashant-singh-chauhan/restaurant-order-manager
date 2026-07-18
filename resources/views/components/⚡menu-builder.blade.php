@@ -378,20 +378,27 @@ new class extends Component
                                                 <span class="badge badge-ghost badge-xs" title="AI-estimated · approximate values">{{ $item->calories }} kcal</span>
                                             @endif
                                         </td>
-                                        <td class="w-40 text-right">
-                                            <button wire:click="toggleAvailability({{ $item->id }})"
-                                                class="btn btn-xs {{ $item->is_available ? 'btn-success' : 'btn-error' }}">
-                                                {{ $item->is_available ? 'Available' : 'Sold out' }}
-                                            </button>
-                                            <button wire:click="enrich({{ $item->id }}, 'estimate_nutrition')"
-                                                class="btn btn-ghost btn-xs" title="AI: estimate calories">
-                                                <span wire:loading.remove wire:target="enrich({{ $item->id }}, 'estimate_nutrition')">✨ kcal</span>
-                                                <span wire:loading wire:target="enrich({{ $item->id }}, 'estimate_nutrition')" class="loading loading-spinner loading-xs"></span>
-                                            </button>
-                                            <button wire:click="enrich({{ $item->id }}, 'generate_description')"
-                                                class="btn btn-ghost btn-xs" title="AI: write a description">✨ desc</button>
-                                            <button wire:click="editItem({{ $item->id }})" class="btn btn-ghost btn-xs">Edit</button>
-                                            <button wire:click="deleteItem({{ $item->id }})" class="btn btn-ghost btn-xs text-error">✕</button>
+                                        <td class="w-44 text-right">
+                                            <div class="flex items-center justify-end gap-1">
+                                                <button wire:click="toggleAvailability({{ $item->id }})"
+                                                    class="btn btn-xs {{ $item->is_available ? 'btn-success' : 'btn-error' }}">
+                                                    {{ $item->is_available ? 'Available' : 'Sold out' }}
+                                                </button>
+
+                                                <div class="dropdown dropdown-end">
+                                                    <div tabindex="0" role="button" class="btn btn-ghost btn-xs" title="AI assist">
+                                                        <span wire:loading.remove wire:target="enrich({{ $item->id }}, 'estimate_nutrition'),enrich({{ $item->id }}, 'generate_description')">✨</span>
+                                                        <span wire:loading wire:target="enrich({{ $item->id }}, 'estimate_nutrition'),enrich({{ $item->id }}, 'generate_description')" class="loading loading-spinner loading-xs"></span>
+                                                    </div>
+                                                    <ul tabindex="0" class="dropdown-content menu z-10 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+                                                        <li><button wire:click="enrich({{ $item->id }}, 'generate_description')">✨ Write description</button></li>
+                                                        <li><button wire:click="enrich({{ $item->id }}, 'estimate_nutrition')">✨ Estimate calories</button></li>
+                                                    </ul>
+                                                </div>
+
+                                                <button wire:click="editItem({{ $item->id }})" class="btn btn-ghost btn-xs">Edit</button>
+                                                <button wire:click="deleteItem({{ $item->id }})" class="btn btn-ghost btn-xs text-error">✕</button>
+                                            </div>
                                         </td>
                                     </tr>
                                 @endforeach
