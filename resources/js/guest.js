@@ -158,16 +158,6 @@ Alpine.data('guestMenu', () => ({
         this.cart.push(line);
     },
 
-    /** No options → add straight to cart; otherwise open the sheet to configure. */
-    quickAdd(item) {
-        if (item.variants.length || item.addons.length) {
-            this.openSheet(item);
-
-            return;
-        }
-        this.addLine({ item, variantId: null, addonIds: [], qty: 1, notes: '' });
-    },
-
     openSheet(item) {
         this.sheetItem = item;
         this.sheetVariantId = item.variants?.[0]?.id ?? null;

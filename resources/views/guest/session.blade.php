@@ -88,12 +88,9 @@
                             <template x-if="item.is_available">
                                 <button
                                     type="button"
-                                    x-on:click="quickAdd(item)"
+                                    x-on:click="openSheet(item)"
                                     class="rounded-full bg-primary/15 px-4 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-primary-content active:scale-95 motion-safe:duration-150"
-                                >
-                                    <span x-show="!(item.variants.length || item.addons.length)">Add</span>
-                                    <span x-show="item.variants.length || item.addons.length">Customize</span>
-                                </button>
+                                >Add</button>
                             </template>
                             <span x-show="!item.is_available" class="rounded-full bg-error/15 px-3 py-1 text-xs font-medium text-error">Sold out</span>
                         </div>
