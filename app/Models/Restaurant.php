@@ -101,4 +101,12 @@ class Restaurant extends Model
     {
         return $this->hasMany(User::class);
     }
+
+    /**
+     * The restaurant's owner account — the target for super-admin impersonation.
+     */
+    public function ownerUser(): ?User
+    {
+        return $this->users()->role('owner')->first();
+    }
 }

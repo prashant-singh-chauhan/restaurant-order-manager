@@ -1,10 +1,11 @@
 @props([
     'title' => null,
     'heading' => null,
+    'theme' => null, // force a theme (e.g. 'luxury' for the platform console)
 ])
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme="dinesync">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @if ($theme) data-theme="{{ $theme }}" @else data-theme="dinesync" @endif>
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,11 +13,23 @@
 
         <title>{{ $title ? $title.' · '.config('app.name') : config('app.name') }}</title>
 
-        @include('partials.theme-script')
+        {{-- A forced theme (the platform console) skips the switcher so it stays visibly distinct. --}}
+        @unless ($theme)
+            @include('partials.theme-script')
+        @endunless
         @fonts
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="min-h-screen bg-base-100 font-sans text-base-content antialiased">
+        @if (session('impersonator_id'))
+            <div class="sticky top-0 z-50 flex items-center justify-center gap-3 bg-error px-4 py-2 text-sm font-medium text-error-content">
+                <span>Impersonating <strong>{{ auth()->user()->name }}</strong> — actions are performed as this user.</span>
+                <form method="POST" action="{{ route('impersonate.stop') }}">
+                    @csrf
+                    <button class="btn btn-xs">Exit impersonation</button>
+                </form>
+            </div>
+        @endif
         <div class="drawer lg:drawer-open">
             <input id="staff-drawer" type="checkbox" class="drawer-toggle">
 

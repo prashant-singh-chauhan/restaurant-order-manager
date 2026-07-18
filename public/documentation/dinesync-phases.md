@@ -30,7 +30,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
-| 9 | SaaS Subscriptions & Super Admin | 🟡 In progress — Slices 1–2 green (limits, feature flags, subscription lifecycle) |
+| 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
 | 10 | Gemini AI Layer | ⬜ Not started |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
 
@@ -879,13 +879,16 @@ discounts.
 
 ## Phase 9 — SaaS Subscriptions & Super Admin
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (191 tests green). Slice 1: plan **limits** at the
-action layer (`PlanGate`) + **feature flags** gating the KDS route (`feature:kds`) and channel.
-Slice 2: **subscriptions** + lifecycle — a `subscriptions` row mirrors the gateway; `SubscriptionGate`
-locks writes when `past_due` (soft-lock) or `canceled` (read-only) at the action layer
-(`PlaceOrderRoundAction`), and `EnsureActiveRestaurant` funnels a locked tenant's staff pages to a
-**billing** screen (reachable so they can resubscribe). Slice 3 (super-admin console) remains.
-Branch: `phase-9-saas`.
+**Status:** ✅ Complete — every automated checklist box green, **198 tests**. Slice 1: plan **limits**
+at the action layer (`PlanGate`) + **feature flags** gating the KDS route (`feature:kds`) and channel.
+Slice 2: **subscriptions** + lifecycle — `SubscriptionGate` locks writes when `past_due` (soft-lock)
+or `canceled` (read-only), with a billing funnel. Slice 3: **super-admin console** (`⚡platform-console`
+— tenant list, plan override, suspend/restore, MRR/active/churn stats, `luxury` theme), **audited
+impersonation** (`activity_logs`, session-stashed admin id, persistent exit bar, super-admin-only),
+and **subdomain routing** (`{slug}.dinesync.app` → tenant, unknown/suspended → 404). Branch: `phase-9-saas`.
+
+> **Deferred with the gateway integration:** Stripe/Cashier checkout + webhook sync, dunning emails,
+> announcement broadcasts, and Enterprise custom-domain mapping. The status field + enforcement are live.
 
 > **Dependency deviation (approved default):** `laravel/cashier` (Stripe) is **not** installed. Slice 2
 > ships the subscription **status model + lifecycle enforcement** (fully tested, fakeable); the actual
@@ -909,16 +912,19 @@ Branch: `phase-9-saas`.
 - [x] Feature flags: `$restaurant->hasFeature('kds')` guarding routes (`feature:` middleware) + channels.
 - [x] `past_due` → soft-lock, `canceled` → read-only, enforced at the action layer + a billing
   funnel. *(Trial fields exist; dunning emails ride with the gateway integration.)*
-- Super admin: tenant list, **impersonation** (audited), plan override, MRR/churn dashboard,
-  announcement broadcasts.
-- Subdomain routing `{slug}.dinesync.app`; custom domain on Enterprise.
+- [x] Super admin: tenant list, **impersonation** (audited), plan override, suspend/restore,
+  MRR/active/churn dashboard. *(Announcement broadcasts deferred.)*
+- [x] Subdomain routing `{slug}.dinesync.app` → tenant (unknown/suspended → 404). *(Enterprise
+  custom-domain mapping deferred.)*
 
 **UI & Styling (daisyUI)**
 - Pricing/upgrade: daisyUI `card` tier grid, `badge-primary` "Popular", feature `table`.
 - Limit reached: `modal` + `alert-warning` with a specific upgrade CTA — never a silent failure.
 - Super admin console: distinct theme (`luxury`) to make "am I in the platform console?" obvious
   at a glance — a real safeguard when impersonating.
-- Impersonation: persistent `alert-error` top bar with "Exit impersonation".
+- [x] Super admin console: `luxury` theme (switcher suppressed) so "am I in the platform console?"
+  is obvious — a real safeguard when impersonating.
+- [x] Impersonation: persistent `alert-error` top bar with "Exit impersonation".
 - Billing: `stats` (MRR/churn/active), invoice `table`, plan `select`.
 
 **Validation / Verification Checklist**
@@ -926,8 +932,8 @@ Branch: `phase-9-saas`.
 - [x] Pest: staff and outlet limits enforced per plan. `PlanLimitTest`
 - [x] Pest: `hasFeature('kds')` false on Starter → KDS route **and** channel auth 403. `PlanLimitTest`
 - [x] Pest: `past_due` → soft-lock; `canceled` → read-only. `SubscriptionLifecycleTest`
-- [ ] Pest: impersonation writes an `activity_logs` row and cannot be initiated by a non-super-admin.
-- [ ] Pest: subdomain resolves to the right tenant; unknown slug → 404.
+- [x] Pest: impersonation writes an `activity_logs` row and cannot be initiated by a non-super-admin. `PlatformConsoleTest`
+- [x] Pest: subdomain resolves to the right tenant; unknown slug → 404. `PlatformConsoleTest`
 - [ ] Manual (Stripe test): subscribe → upgrade → cancel → webhook syncs status.
 
 ---

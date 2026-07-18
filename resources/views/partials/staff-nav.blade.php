@@ -46,7 +46,7 @@
 @endrole
 
 @role('super-admin')
-    <li><a class="pointer-events-none opacity-50">Tenants <span class="badge badge-ghost badge-sm">Phase 9</span></a></li>
+    <li><a href="{{ route('dashboard.admin') }}" @class(['active' => request()->routeIs('dashboard.admin')])>Tenants</a></li>
 @endrole
 
 <li class="mt-6">

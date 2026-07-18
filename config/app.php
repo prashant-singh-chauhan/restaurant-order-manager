@@ -54,6 +54,9 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Root domain for tenant subdomains: {slug}.dinesync.app resolves a restaurant.
+    'tenant_domain' => env('APP_TENANT_DOMAIN', 'dinesync.app'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

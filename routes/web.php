@@ -7,11 +7,19 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuestApiController;
 use App\Http\Controllers\GuestReviewController;
 use App\Http\Controllers\GuestSessionController;
+use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TableQrController;
 use App\Http\Controllers\TableScanController;
+use App\Http\Controllers\TenantHomeController;
 use App\Models\Plan;
 use Illuminate\Support\Facades\Route;
+
+// Tenant subdomains: {slug}.dinesync.app → the restaurant's public landing.
+// Unknown/suspended slug → 404 (see the controller).
+Route::domain('{slug}.'.config('app.tenant_domain'))->group(function () {
+    Route::get('/', [TenantHomeController::class, 'show'])->name('tenant.home');
+});
 
 Route::get('/', function () {
     return view('welcome');
@@ -69,6 +77,13 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
+
+// Impersonation lives under plain `auth` (not the billing lock), so an admin can
+// always drop back out of a locked tenant.
+Route::middleware('auth')->group(function () {
+    Route::post('/impersonate/{user}', [ImpersonationController::class, 'start'])->name('impersonate.start');
+    Route::post('/impersonate-stop', [ImpersonationController::class, 'stop'])->name('impersonate.stop');
+});
 
 // Staff area. active.restaurant is the super-admin kill switch; each dashboard
 // is gated to its role so a role cannot reach another's.
