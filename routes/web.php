@@ -114,6 +114,7 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
     Route::view('/onboarding', 'onboarding')->middleware('role:owner')->name('onboarding');
     Route::view('/menu', 'menu')->middleware('role:owner')->name('menu');
     Route::view('/coupons', 'coupons')->middleware('role:owner')->name('coupons');
+    Route::view('/reviews', 'reviews')->middleware('role:owner')->name('reviews');
     Route::view('/outlets', 'outlets')->middleware('role:owner')->name('outlets');
     Route::view('/staff', 'staff')->middleware('role:owner')->name('staff');
 

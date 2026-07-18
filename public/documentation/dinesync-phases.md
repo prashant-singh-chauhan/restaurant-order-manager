@@ -31,7 +31,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
-| 10 | Gemini AI Layer | 🟡 In progress — Slice 1 green (metered nutrition/description enrichment) |
+| 10 | Gemini AI Layer | 🟡 In progress — Slices 1–2 green (enrichment + review sentiment/replies) |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
 
 Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
@@ -940,12 +940,14 @@ and **subdomain routing** (`{slug}.dinesync.app` → tenant, unknown/suspended �
 
 ## Phase 10 — Gemini AI Layer
 
-**Status:** 🟡 In progress — **Slice 1 done** (203 tests green). The AI core: `ai_usage_logs` metering,
-`GeminiService` (HTTP, structured JSON via `response_schema`, 429 → retryable), `ChargeAiCredit`
-(monthly allowance checked **before** dispatch), and the `EstimateNutrition` / `GenerateDescription`
-jobs on the **`ai` queue** (retry-with-backoff, humans-win, usage logged, `MenuItemEnriched`
-broadcast). `EnrichMenuItem` + ✨ buttons in the menu editor. Slices 2 (sentiment) and 3 (assistant/
-upsell) remain. Branch: `phase-10-ai`.
+**Status:** 🟡 In progress — **Slices 1–2 done** (209 tests green). Slice 1: the AI core —
+`ai_usage_logs` metering, `GeminiService` (HTTP, structured JSON, 429 → retryable), `ChargeAiCredit`
+(allowance checked **before** dispatch), `EstimateNutrition`/`GenerateDescription` jobs (backoff,
+humans-win, logged, `MenuItemEnriched`). Slice 2: **review AI** — `AnalyzeReviewSentiment`
+(auto-queued on a commented review, AI-plan + credit gated) writing `reviews.sentiment`, and
+`GenerateReplyDraft` (a draft only — `replied_at` stays null until a human publishes), plus the owner
+**Reviews & Sentiment** dashboard (topic badges, average, spiking-complaint alert, publish reply).
+Slice 3 (assistant + upsell) remains. Branch: `phase-10-ai`.
 
 > **Dependency deviation (approved default):** no Gemini SDK — the REST API over Laravel's `Http`
 > client (fakeable). Needs `GEMINI_API_KEY` (already in `.env.example`).
@@ -960,9 +962,9 @@ upsell) remain. Branch: `phase-10-ai`.
 
 **Backend Logic & Architecture**
 - [x] `GeminiService` — structured output via `response_schema` (spec §6.1). *(Dish-photo input is a follow-on.)*
-- [~] Jobs on the **`ai` queue**: `EstimateNutrition`, `GenerateDescription` done with `retryUntil()` +
-  backoff for 429s. `TranslateMenu`, `AnalyzeReviewSentiment`, `GenerateReplyDraft`,
-  `WeeklyInsightDigest` land in Slices 2–3.
+- [~] Jobs on the **`ai` queue** (all with `retryUntil()` + backoff): `EstimateNutrition`,
+  `GenerateDescription`, `AnalyzeReviewSentiment`, `GenerateReplyDraft` done. `TranslateMenu` +
+  `WeeklyInsightDigest` are the remaining follow-ons.
 - [x] `ChargeAiCredit` — checks `ai_usage_logs` against the plan limit **before dispatch**; exhausted
   → `AiCreditsExhaustedException` (upgrade prompt), never a silent no-op (guide Round 9 rule 2).
 - [x] **Humans win**: `*_source = 'manual'` is never overwritten by AI (guide Round 9 rule 3).
@@ -978,7 +980,8 @@ upsell) remain. Branch: `phase-10-ai`.
 - Calorie `badge` + `tooltip` carrying the disclaimer.
 - Confidence: `badge-success`/`warning`/`error` for high/medium/low.
 - Credits: `progress` bar + `stat` on the owner dashboard; `alert-warning` near the cap.
-- Sentiment dashboard: topic `badge` cloud, trend `stat`, `alert-error` for spiking complaints.
+- [x] Sentiment dashboard: topic `badge` cloud, average `stat`, `alert-error` for spiking complaints,
+  AI reply-draft + publish flow.
 - Assistant: `chat` bubbles, streaming, gold accent.
 - Upsell at cart: `card-compact` + `btn-primary` "Add for ₹79".
 

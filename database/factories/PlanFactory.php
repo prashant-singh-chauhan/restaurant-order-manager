@@ -31,7 +31,9 @@ class PlanFactory extends Factory
                 'ai_credits' => 500,
                 'whatsapp' => 1000,
             ],
-            'features' => ['kds' => true, 'loyalty' => true, 'ai' => true],
+            // AI is a premium add-on, so it is opt-in even in the generous default
+            // (a factory plan won't trigger background AI on unrelated tests).
+            'features' => ['kds' => true, 'loyalty' => true, 'ai' => false],
             'is_active' => true,
         ];
     }

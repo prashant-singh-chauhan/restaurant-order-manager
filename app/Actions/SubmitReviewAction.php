@@ -3,9 +3,12 @@
 namespace App\Actions;
 
 use App\Events\LowRatingFlagged;
+use App\Exceptions\AiCreditsExhaustedException;
+use App\Jobs\AnalyzeReviewSentiment;
 use App\Models\MenuItem;
 use App\Models\Review;
 use App\Models\TableSession;
+use App\Services\ChargeAiCredit;
 use App\Services\MenuService;
 use Illuminate\Validation\ValidationException;
 
@@ -65,7 +68,28 @@ class SubmitReviewAction
             LowRatingFlagged::dispatch($review);
         }
 
+        $this->maybeAnalyseSentiment($review);
+
         return $review;
+    }
+
+    /**
+     * Queue AI sentiment analysis for a commented review — background enrichment,
+     * so a plan without AI or credits simply skips it (never a hard failure).
+     */
+    private function maybeAnalyseSentiment(Review $review): void
+    {
+        if (blank($review->comment) || ! $review->restaurant->hasFeature('ai')) {
+            return;
+        }
+
+        try {
+            app(ChargeAiCredit::class)->ensureAvailable($review->restaurant);
+        } catch (AiCreditsExhaustedException) {
+            return;
+        }
+
+        AnalyzeReviewSentiment::dispatch($review);
     }
 
     private function assertWithinWindow(TableSession $session): void
