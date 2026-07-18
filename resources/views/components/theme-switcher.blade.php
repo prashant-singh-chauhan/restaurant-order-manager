@@ -1,5 +1,5 @@
 @props([
-    'themes' => ['light', 'dark', 'cupcake', 'luxury', 'caramellatte'],
+    'themes' => ['dinesync', 'light', 'dark', 'luxury'],
     'label' => 'Theme',
 ])
 

@@ -32,7 +32,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
 | 10 | Gemini AI Layer | ✅ Complete — 213 tests green (enrichment, sentiment, grounded assistant, upsell) |
-| 11 | Loyalty, Analytics & Hardening | 🟡 In progress — Slices 1–2 green (loyalty, stock auto-sold-out, analytics) |
+| 11 | Loyalty, Analytics & Hardening | ✅ Complete — 251 tests green (loyalty, stock, analytics, GDPR); ops hardening manual |
 
 Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
 
@@ -1004,11 +1004,16 @@ and the **"AI-estimated" calorie disclaimer**. Branch: `phase-10-ai`.
 
 ## Phase 11 — Loyalty, Engagement, Analytics & Production Hardening
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (248 tests green). Slice 1: loyalty core (signed
-ledger, earn-on-settlement, redeem-never-negative, tiers). Slice 2: **stock auto-sold-out**
-(`StockService` draws down `stock_count` on order, flips `is_available`+broadcasts at zero, restores
-on reject) and the owner **analytics** dashboard (revenue, AOV, table turnover, peak-hour shape,
-top/dead dishes over a date range). Slice 3 (privacy + hardening) remains. Branch: `phase-11-loyalty`.
+**Status:** ✅ Complete (feature scope) — every automated checklist box green, **251 tests**. Slice 1:
+loyalty core. Slice 2: stock auto-sold-out + owner analytics. Slice 3: **DPDP/GDPR** export + forget
+(`GuestPrivacyService` — anonymises PII, preserves invoices), owner Privacy tool, and daisyUI theme
+**narrowing** (all → dinesync/light/dark/luxury; CSS bundle 192 → 182 KB). The remaining boxes are
+operational/manual (supervisor, crontab, load/perf, happy-path walkthrough). Branch: `phase-11-loyalty`.
+
+> **Go-live note:** `public/documentation/` (this roadmap) is web-served — move or block it before
+> production (Open Decision #7). Deployment hardening (Supervisor for reverb+horizon, the uncommented
+> `schedule:run` crontab, the >2s broadcasts-queue alarm, backups, OWASP review) is ops work to do on
+> the server, tracked in the checklist below.
 
 **Objective:** Retention features, owner intelligence, and a deployment that survives a Saturday
 night service.
@@ -1032,27 +1037,29 @@ night service.
   **verify the crontab line is uncommented** — session expiry, reconciliation, and the weekly
   digest all silently die without it.
 - Horizon alert if the `broadcasts` queue waits >2s — the "bells stopped ringing" alarm.
-- Backups, OWASP top-10 review, DPDP/GDPR export + delete.
+- [x] DPDP/GDPR export + delete (`GuestPrivacyService`: export all data for a phone; forget
+  anonymises PII across sessions/reviews/loyalty and preserves invoices). Backups + OWASP review are ops.
 
 **UI & Styling (daisyUI)**
 - Loyalty: `stat` points, tier `badge` (bronze/silver/gold), `progress` to next tier.
 - Scratch card: canvas reveal + `modal` prize.
 - Analytics: `stats` row, chart cards, heatmap grid, `table` leaderboards.
 - Reservations: `calendar`-style grid, `modal` booking.
-- **Narrow `themes: all` to the shipped set** (§0.2) and re-measure the CSS bundle.
+- [x] **Narrowed the daisyUI themes** to the shipped set (dinesync/light/dark/luxury); CSS bundle
+  re-measured at 182 KB (gzip 28 KB), down from 192 KB.
 
 **Validation / Verification Checklist**
 - [x] Pest: points earned on settlement; `balance_after` correct across a transaction chain. `LoyaltyTest`
 - [x] Pest: redemption cannot drive a balance negative. `LoyaltyTest`
 - [x] Pest: tier promotion at the threshold. `LoyaltyTest`
 - [x] Pest: `stock_count` 1 → 0 flips `is_available` and broadcasts. `StockAnalyticsTest`
-- [ ] Pest: GDPR/DPDP export returns all guest data; delete anonymises but preserves invoices
-      (financial records must survive a deletion request).
+- [x] Pest: GDPR/DPDP export returns all guest data; delete anonymises but preserves invoices
+      (financial records must survive a deletion request). `GuestPrivacyTest`
 - [ ] Manual: `supervisorctl status` → reverb + horizon running; kill each → auto-restart.
 - [ ] Manual: `crontab -l` shows the uncommented `schedule:run` line.
 - [ ] Manual: full happy path (guide Round 11) — scan → order → chapati round → bill → UPI → review.
 - [ ] Manual: menu TTFB **< 300ms** on 4G; board holds 100+ concurrent tables (spec §9).
-- [ ] Production CSS bundle re-measured after narrowing themes.
+- [x] Production CSS bundle re-measured after narrowing themes (182 KB / 28 KB gzip).
 
 ---
 

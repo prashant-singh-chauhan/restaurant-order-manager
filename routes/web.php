@@ -9,6 +9,7 @@ use App\Http\Controllers\GuestApiController;
 use App\Http\Controllers\GuestReviewController;
 use App\Http\Controllers\GuestSessionController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TableQrController;
 use App\Http\Controllers\TableScanController;
@@ -133,6 +134,9 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
     Route::middleware('role:owner')->group(function () {
         Route::view('/tables', 'tables')->name('tables');
         Route::get('/reports/z', [BillingController::class, 'zReport'])->name('reports.z');
+        Route::get('/privacy', [PrivacyController::class, 'show'])->name('privacy');
+        Route::post('/privacy/export', [PrivacyController::class, 'export'])->name('privacy.export');
+        Route::post('/privacy/forget', [PrivacyController::class, 'forget'])->name('privacy.forget');
         Route::post('/tables/bulk', [TableController::class, 'bulkStore'])->name('tables.bulk');
         Route::get('/tables/qr-sheet.pdf', [TableQrController::class, 'sheet'])->name('tables.qr.sheet');
         Route::get('/tables/{table}/qr.svg', [TableQrController::class, 'svg'])->name('tables.qr.svg');

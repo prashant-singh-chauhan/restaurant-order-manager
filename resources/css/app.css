@@ -9,7 +9,9 @@
 | listed here ships in the CSS bundle. See roadmap §0.2.
 */
 @plugin 'daisyui' {
-    themes: dinesync --default --prefersdark, light, dark, cupcake, luxury, caramellatte;
+    /* Narrowed to the shipped set (roadmap §0.2): brand default + light/dark for
+       the staff switcher + luxury for the super-admin console. */
+    themes: dinesync --default --prefersdark, light, dark, luxury;
 }
 
 /*

@@ -16,6 +16,7 @@
     <li><a href="{{ route('analytics') }}" @class(['active' => request()->routeIs('analytics')])>Analytics</a></li>
     <li><a href="{{ route('reports.z') }}" @class(['active' => request()->routeIs('reports.z')])>Z-Report</a></li>
     <li><a href="{{ route('billing') }}" @class(['active' => request()->routeIs('billing')])>Billing</a></li>
+    <li><a href="{{ route('privacy') }}" @class(['active' => request()->routeIs('privacy')])>Privacy</a></li>
     <li><a href="{{ route('onboarding') }}" @class(['active' => request()->routeIs('onboarding')])>Setup</a></li>
 @endrole
 
