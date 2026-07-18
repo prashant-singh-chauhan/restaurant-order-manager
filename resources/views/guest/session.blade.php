@@ -112,19 +112,44 @@
                     <span class="rounded-full bg-base-300/70 px-3 py-1 text-xs opacity-70" x-text="session.rounds.length + (session.rounds.length === 1 ? ' round' : ' rounds')"></span>
                 </div>
 
-                <div class="space-y-4">
+                <div class="space-y-3">
                     <template x-for="round in session.rounds" :key="round.uuid">
-                        <div>
-                            <div class="mb-1 text-[11px] font-medium uppercase tracking-wider text-primary/60" x-text="'Round ' + round.round_no"></div>
-                            <template x-for="line in round.items" :key="line.uuid">
-                                <div class="py-1 text-sm">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="text-base-content/80"><span x-text="line.qty"></span>× <span x-text="line.name"></span></span>
-                                        <span class="shrink-0 rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] capitalize opacity-70" x-text="line.status"></span>
+                        <div class="rounded-2xl bg-base-300/25 p-3">
+                            <div class="mb-2 flex items-center justify-between">
+                                <span class="text-[11px] font-medium uppercase tracking-wider text-primary/60" x-text="'Round ' + round.round_no"></span>
+                                <span class="rounded-full bg-base-300/70 px-2 py-0.5 text-[10px] capitalize opacity-60" x-text="round.status"></span>
+                            </div>
+
+                            <div class="space-y-3">
+                                <template x-for="line in round.items" :key="line.uuid">
+                                    <div>
+                                        <div class="flex items-start justify-between gap-2">
+                                            <div class="flex min-w-0 items-start gap-2">
+                                                <span class="mt-0.5 grid h-5 min-w-[1.25rem] shrink-0 place-items-center rounded-md bg-primary/15 px-1 text-xs font-semibold text-primary" x-text="line.qty + '×'"></span>
+                                                <div class="min-w-0">
+                                                    <div class="font-medium leading-tight" x-text="line.name"></div>
+                                                    <div class="text-xs text-base-content/40" x-text="'₹' + line.unit_price + ' each'"></div>
+                                                </div>
+                                            </div>
+                                            <div class="flex shrink-0 flex-col items-end gap-1">
+                                                <span class="font-medium text-primary" x-text="'₹' + roundLineTotal(line).toFixed(2)"></span>
+                                                <span class="rounded-full bg-base-300/70 px-2 py-0.5 text-[10px] capitalize opacity-60" x-text="line.status"></span>
+                                            </div>
+                                        </div>
+
+                                        <div x-show="line.addons && line.addons.length" class="mt-1 space-y-0.5 pl-7">
+                                            <template x-for="addon in line.addons" :key="addon.name">
+                                                <div class="flex items-center justify-between text-xs text-base-content/50">
+                                                    <span>
+                                                        <span x-text="'+ ' + addon.name"></span><span x-show="(addon.qty || 1) > 1" x-text="' ×' + addon.qty"></span>
+                                                    </span>
+                                                    <span x-text="'₹' + addon.price"></span>
+                                                </div>
+                                            </template>
+                                        </div>
                                     </div>
-                                    <div x-show="line.addons && line.addons.length" class="pl-4 text-xs text-base-content/50" x-text="(line.addons || []).map(a => a.name).join(' · ')"></div>
-                                </div>
-                            </template>
+                                </template>
+                            </div>
                         </div>
                     </template>
                 </div>

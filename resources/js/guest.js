@@ -93,6 +93,15 @@ Alpine.data('guestMenu', () => ({
         return (base + addons) * line.qty;
     },
 
+    /** Total for a placed (server-side) tab line: (unit + add-ons) × qty. */
+    roundLineTotal(line) {
+        const addons = (line.addons || []).reduce(
+            (sum, addon) => sum + parseFloat(addon.price) * (addon.qty || 1),
+            0,
+        );
+        return (parseFloat(line.unit_price) + addons) * line.qty;
+    },
+
     lineVariantName(line) {
         return line.item.variants.find((v) => v.id === line.variantId)?.name ?? null;
     },
