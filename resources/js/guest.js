@@ -129,6 +129,35 @@ Alpine.data('guestMenu', () => ({
         }
     },
 
+    sameAddons(a, b) {
+        if (a.length !== b.length) {
+            return false;
+        }
+        const x = [...a].sort();
+        const y = [...b].sort();
+
+        return x.every((value, index) => value === y[index]);
+    },
+
+    /** Two cart lines merge only if item, variant, add-ons AND notes all match. */
+    sameLine(a, b) {
+        return a.item.uuid === b.item.uuid
+            && a.variantId === b.variantId
+            && (a.notes || '') === (b.notes || '')
+            && this.sameAddons(a.addonIds, b.addonIds);
+    },
+
+    /** Stack quantity onto an identical line; otherwise add a new row. */
+    addLine(line) {
+        const existing = this.cart.find((l) => this.sameLine(l, line));
+        if (existing) {
+            existing.qty += line.qty;
+
+            return;
+        }
+        this.cart.push(line);
+    },
+
     /** No options → add straight to cart; otherwise open the sheet to configure. */
     quickAdd(item) {
         if (item.variants.length || item.addons.length) {
@@ -136,7 +165,7 @@ Alpine.data('guestMenu', () => ({
 
             return;
         }
-        this.cart.push({ item, variantId: null, addonIds: [], qty: 1, notes: '' });
+        this.addLine({ item, variantId: null, addonIds: [], qty: 1, notes: '' });
     },
 
     openSheet(item) {
@@ -152,7 +181,7 @@ Alpine.data('guestMenu', () => ({
     },
 
     addToCart() {
-        this.cart.push({
+        this.addLine({
             item: this.sheetItem,
             variantId: this.sheetVariantId,
             addonIds: [...this.sheetAddonIds],
