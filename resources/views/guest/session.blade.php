@@ -8,6 +8,14 @@
                     <h1 class="truncate font-display text-xl leading-tight">{{ $session->restaurant->name }}</h1>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
+                    @if ($aiEnabled)
+                        <button
+                            type="button"
+                            x-on:click="showAssistant = true"
+                            class="rounded-2xl border border-white/10 bg-base-200/60 px-3 py-2 text-sm font-medium transition active:scale-95 hover:border-primary/40"
+                            aria-label="Ask the menu assistant"
+                        >✨ Ask</button>
+                    @endif
                     <button
                         type="button"
                         x-on:click="showService = true"
@@ -86,7 +94,7 @@
                     <div class="flex min-w-0 flex-1 flex-col">
                         <div class="flex items-start justify-between gap-2">
                             <h3 class="font-medium leading-tight" x-text="item.name"></h3>
-                            <span x-show="item.calories" class="shrink-0 rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] opacity-70" x-text="item.calories + ' kcal'"></span>
+                            <span x-show="item.calories" class="tooltip tooltip-left shrink-0 rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] opacity-70" data-tip="AI-estimated · approximate values" x-text="item.calories + ' kcal'"></span>
                         </div>
                         <p x-show="item.description" class="mt-0.5 line-clamp-2 text-sm text-base-content/50" x-text="item.description"></p>
 
@@ -355,7 +363,7 @@
         >
             <button
                 type="button"
-                x-on:click="showCart = true"
+                x-on:click="showCart = true; loadUpsell()"
                 class="flex w-full items-center justify-between rounded-2xl bg-primary px-5 py-4 font-semibold text-primary-content shadow-2xl shadow-primary/30 transition active:scale-[0.98]"
             >
                 <span class="flex items-center gap-2">
@@ -401,6 +409,21 @@
                 </template>
             </div>
 
+            {{-- Smart upsell --}}
+            <template x-if="upsell.length">
+                <div class="mt-4">
+                    <p class="mb-2 text-xs font-medium uppercase tracking-wider text-primary/60">Goes well with</p>
+                    <div class="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        <template x-for="s in upsell" :key="s.uuid">
+                            <button type="button" x-on:click="addSuggestion(s)" class="shrink-0 rounded-2xl border border-white/10 bg-base-300/40 px-3 py-2 text-left transition active:scale-95 hover:border-primary/40">
+                                <div class="text-sm font-medium" x-text="s.name"></div>
+                                <div class="text-xs text-primary" x-text="'Add · ₹' + s.price"></div>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </template>
+
             <div class="mt-4 flex items-center justify-between">
                 <span class="text-sm opacity-60">Subtotal</span>
                 <span class="font-display text-xl text-primary" x-text="'₹' + cartTotal"></span>
@@ -419,6 +442,37 @@
                 </button>
             </div>
         </div>
+        {{-- Menu assistant sheet --}}
+        <div x-show="showAssistant" x-transition.opacity class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" x-on:click="showAssistant = false"></div>
+        <div
+            x-show="showAssistant"
+            x-transition:enter="transition motion-safe:duration-300 ease-out"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            class="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85vh] max-w-2xl flex-col rounded-t-3xl border-t border-white/10 bg-base-200 p-5 pb-8"
+        >
+            <div class="mx-auto mb-4 h-1.5 w-10 rounded-full bg-white/15"></div>
+            <div class="flex items-center justify-between">
+                <h3 class="font-display text-xl">✨ Menu assistant</h3>
+                <button type="button" x-on:click="showAssistant = false" class="btn btn-ghost btn-sm">Close</button>
+            </div>
+            <p class="mt-1 text-xs text-base-content/40">Ask about dishes, spice levels, or what’s vegetarian — grounded in this menu.</p>
+
+            <div class="mt-4 flex-1 space-y-3 overflow-y-auto">
+                <template x-for="(msg, i) in assistantThread" :key="i">
+                    <div class="chat" :class="msg.role === 'you' ? 'chat-end' : 'chat-start'">
+                        <div class="chat-bubble" :class="msg.role === 'you' ? 'chat-bubble-primary' : ''" x-text="msg.text"></div>
+                    </div>
+                </template>
+                <div x-show="assistantBusy" class="chat chat-start"><div class="chat-bubble"><span class="loading loading-dots loading-sm"></span></div></div>
+            </div>
+
+            <form x-on:submit.prevent="askAssistant()" class="mt-3 flex gap-2">
+                <input x-model="assistantQ" type="text" placeholder="e.g. what's the spiciest veg dish?" class="flex-1 rounded-2xl border border-white/10 bg-base-300/40 px-4 py-3 text-sm outline-none focus:border-primary/50">
+                <button type="submit" x-bind:disabled="assistantBusy" class="rounded-2xl bg-primary px-5 font-semibold text-primary-content disabled:opacity-50">Ask</button>
+            </form>
+        </div>
+
         {{-- Service request sheet --}}
         <div x-show="showService" x-transition.opacity class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" x-on:click="showService = false"></div>
         <div

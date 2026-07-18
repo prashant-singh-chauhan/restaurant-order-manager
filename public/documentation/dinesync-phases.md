@@ -31,7 +31,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
-| 10 | Gemini AI Layer | 🟡 In progress — Slices 1–2 green (enrichment + review sentiment/replies) |
+| 10 | Gemini AI Layer | ✅ Complete — 213 tests green (enrichment, sentiment, grounded assistant, upsell) |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
 
 Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
@@ -940,14 +940,17 @@ and **subdomain routing** (`{slug}.dinesync.app` → tenant, unknown/suspended �
 
 ## Phase 10 — Gemini AI Layer
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (209 tests green). Slice 1: the AI core —
-`ai_usage_logs` metering, `GeminiService` (HTTP, structured JSON, 429 → retryable), `ChargeAiCredit`
-(allowance checked **before** dispatch), `EstimateNutrition`/`GenerateDescription` jobs (backoff,
-humans-win, logged, `MenuItemEnriched`). Slice 2: **review AI** — `AnalyzeReviewSentiment`
-(auto-queued on a commented review, AI-plan + credit gated) writing `reviews.sentiment`, and
-`GenerateReplyDraft` (a draft only — `replied_at` stays null until a human publishes), plus the owner
-**Reviews & Sentiment** dashboard (topic badges, average, spiking-complaint alert, publish reply).
-Slice 3 (assistant + upsell) remains. Branch: `phase-10-ai`.
+**Status:** ✅ Complete — every automated checklist box green, **213 tests**. Slice 1: the AI core
+(`GeminiService`, `ai_usage_logs` metering, credit gate, `EstimateNutrition`/`GenerateDescription`,
+humans-win). Slice 2: review **sentiment** + AI **reply drafts** + the owner insights dashboard.
+Slice 3: the **menu assistant** (grounded strictly in the tenant's menu — structurally can't leak
+another restaurant's, refuses off-menu), **smart upsell** (order-history co-occurrence) at the cart,
+and the **"AI-estimated" calorie disclaimer**. Branch: `phase-10-ai`.
+
+> **Dependency deviation (approved default):** no Gemini SDK — the REST API over the `Http` client
+> (fakeable); needs `GEMINI_API_KEY`. The assistant returns structured JSON rather than SSE streaming
+> (a UI nicety); TranslateMenu, WeeklyInsightDigest, dish-photo input, the upsell Gemini re-rank, and
+> the credits progress bar are noted follow-ons.
 
 > **Dependency deviation (approved default):** no Gemini SDK — the REST API over Laravel's `Http`
 > client (fakeable). Needs `GEMINI_API_KEY` (already in `.env.example`).
@@ -969,21 +972,21 @@ Slice 3 (assistant + upsell) remains. Branch: `phase-10-ai`.
   → `AiCreditsExhaustedException` (upgrade prompt), never a silent no-op (guide Round 9 rule 2).
 - [x] **Humans win**: `*_source = 'manual'` is never overwritten by AI (guide Round 9 rule 3).
 - [x] `MenuItemEnriched` broadcast → badge appears live in the editor.
-- Smart upsell: co-occurrence query + Gemini re-rank at the cart.
-- Menu assistant (SSE): **grounded strictly in the tenant's menu JSON**, refuses off-menu topics.
-  Log all prompts/outputs for audit.
-- **Legal:** "AI-estimated · approximate values" disclaimer wherever calories appear. These are
-  estimates, not lab results (spec §6.1) — this is a compliance requirement, not a nicety.
+- [x] Smart upsell: `UpsellService` co-occurrence query at the cart. *(Gemini re-rank is a follow-on.)*
+- [x] Menu assistant: **grounded strictly in the tenant's menu JSON** (structurally can't leak another
+  tenant's), refuses off-menu topics; every call metered + audited in `ai_usage_logs`.
+  *(Structured JSON, not SSE streaming.)*
+- [x] **Legal:** "AI-estimated · approximate values" disclaimer wherever calories appear (compliance).
 
 **UI & Styling (daisyUI)**
-- "✨ Generate" `btn-secondary` on the item form → `loading` → value pops in with `MenuItemEnriched`.
-- Calorie `badge` + `tooltip` carrying the disclaimer.
-- Confidence: `badge-success`/`warning`/`error` for high/medium/low.
-- Credits: `progress` bar + `stat` on the owner dashboard; `alert-warning` near the cap.
+- [x] "✨" generate buttons on each menu item → `loading` → value pops in with `MenuItemEnriched`.
+- [x] Calorie `badge` + `tooltip` carrying the disclaimer.
+- [ ] Confidence: `badge-success`/`warning`/`error` for high/medium/low. *(Follow-on.)*
+- [ ] Credits: `progress` bar + `stat` on the owner dashboard. *(Follow-on — usage is metered in `ai_usage_logs`.)*
 - [x] Sentiment dashboard: topic `badge` cloud, average `stat`, `alert-error` for spiking complaints,
   AI reply-draft + publish flow.
-- Assistant: `chat` bubbles, streaming, gold accent.
-- Upsell at cart: `card-compact` + `btn-primary` "Add for ₹79".
+- [x] Assistant: `chat` bubbles, gold accent. *(Streaming is a follow-on.)*
+- [x] Upsell at cart: horizontal "goes well with" cards that add straight to the cart.
 
 **Validation / Verification Checklist**
 - [x] Pest: `Http::fake()` Gemini → nutrition parsed into `calories` + `macros`. `AiEnrichmentTest`
@@ -991,9 +994,9 @@ Slice 3 (assistant + upsell) remains. Branch: `phase-10-ai`.
 - [x] Pest: plan credits exhausted → job not dispatched, upgrade surfaced. `AiEnrichmentTest`
 - [x] Pest: every AI call writes an `ai_usage_logs` row with token counts. `AiEnrichmentTest`
 - [x] Pest: 429 from Gemini → retried with backoff, not failed. `AiEnrichmentTest`
-- [ ] Pest: assistant asked an off-menu question → refuses.
-- [ ] Pest: assistant cannot leak another restaurant's menu (grounding is tenant-scoped).
-- [ ] Manual: disclaimer visible everywhere calories render.
+- [x] Pest: assistant asked an off-menu question → refuses. `MenuAssistantTest`
+- [x] Pest: assistant cannot leak another restaurant's menu (grounding is tenant-scoped). `MenuAssistantTest`
+- [x] Manual: disclaimer visible everywhere calories render (menu card tooltip). Also `ReviewSentimentTest`, upsell in `MenuAssistantTest`.
 
 ---
 

@@ -9,10 +9,14 @@ use App\Actions\RequestBillAction;
 use App\Actions\RequestService;
 use App\Enums\ServiceRequestType;
 use App\Enums\SessionStatus;
+use App\Exceptions\AiCreditsExhaustedException;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\TableSessionResource;
+use App\Models\MenuItem;
 use App\Models\TableSession;
+use App\Services\MenuAssistant;
 use App\Services\MenuService;
+use App\Services\UpsellService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -151,6 +155,58 @@ class GuestApiController extends Controller
         $action->handle($session, ServiceRequestType::from($validated['type']));
 
         return response()->json(['status' => 'requested'], 201);
+    }
+
+    /**
+     * The menu assistant — grounded strictly in this restaurant's menu, refuses
+     * off-menu questions. Only available on an AI plan.
+     */
+    public function assistant(Request $request, MenuAssistant $assistant): JsonResponse
+    {
+        $session = $this->resolveSession($request);
+
+        abort_unless($session->restaurant->hasFeature('ai'), 404);
+
+        $validated = $request->validate(['question' => ['required', 'string', 'max:500']]);
+
+        try {
+            return response()->json($assistant->ask($session->restaurant, $validated['question']));
+        } catch (AiCreditsExhaustedException) {
+            return response()->json([
+                'answer' => __('Our menu assistant is taking a short break — please ask a staff member.'),
+                'on_topic' => false,
+                'recommendations' => [],
+            ]);
+        }
+    }
+
+    /**
+     * "Goes well with…" suggestions for the current cart, from order history.
+     */
+    public function upsell(Request $request, UpsellService $upsell): JsonResponse
+    {
+        $session = $this->resolveSession($request);
+
+        $validated = $request->validate([
+            'item_uuids' => ['required', 'array', 'max:20'],
+            'item_uuids.*' => ['uuid'],
+        ]);
+
+        $ids = MenuItem::withoutGlobalScopes()
+            ->where('restaurant_id', $session->restaurant_id)
+            ->whereIn('uuid', $validated['item_uuids'])
+            ->pluck('id')
+            ->all();
+
+        $suggestions = $upsell->suggestFor($session->restaurant_id, $ids)
+            ->map(fn (MenuItem $item) => [
+                'uuid' => $item->uuid,
+                'name' => $item->translate('name'),
+                'price' => $item->priceFor(),
+            ])
+            ->all();
+
+        return response()->json(['suggestions' => $suggestions]);
     }
 
     private function resolveSession(Request $request): TableSession

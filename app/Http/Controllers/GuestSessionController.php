@@ -27,6 +27,7 @@ class GuestSessionController extends Controller
         return view('guest.session', [
             'session' => $session,
             'paymentsEnabled' => filled(config('services.razorpay.key')),
+            'aiEnabled' => $session->restaurant->hasFeature('ai'),
         ]);
     }
 

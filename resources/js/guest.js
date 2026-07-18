@@ -30,6 +30,12 @@ Alpine.data('guestMenu', () => ({
     payError: '',
     paid: false,
     splitWays: 1,
+    // assistant / upsell
+    showAssistant: false,
+    assistantQ: '',
+    assistantThread: [],
+    assistantBusy: false,
+    upsell: [],
 
     async init() {
         await Promise.all([this.loadMenu(), this.loadSession()]);
@@ -231,6 +237,77 @@ Alpine.data('guestMenu', () => ({
         } catch (e) {
             // ignore — the throttle or a dropped request; the guest can retry
         }
+    },
+
+    /** Ask the grounded menu assistant a question. */
+    async askAssistant() {
+        const question = this.assistantQ.trim();
+        if (!question || this.assistantBusy) {
+            return;
+        }
+        this.assistantThread.push({ role: 'you', text: question });
+        this.assistantQ = '';
+        this.assistantBusy = true;
+        try {
+            const res = await fetch('/api/guest/assistant', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ question }),
+            });
+            const data = await res.json();
+            this.assistantThread.push({ role: 'assistant', text: data.answer || '…' });
+        } catch (e) {
+            this.assistantThread.push({ role: 'assistant', text: 'Sorry, I could not answer that just now.' });
+        } finally {
+            this.assistantBusy = false;
+        }
+    },
+
+    /** Fetch "goes well with" suggestions for the current cart. */
+    async loadUpsell() {
+        if (!this.cart.length) {
+            this.upsell = [];
+            return;
+        }
+        try {
+            const res = await fetch('/api/guest/upsell', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ item_uuids: [...new Set(this.cart.map((l) => l.item.uuid))] }),
+            });
+            this.upsell = (await res.json()).suggestions ?? [];
+        } catch (e) {
+            this.upsell = [];
+        }
+    },
+
+    /** Add an upsell suggestion straight to the cart by its menu item. */
+    addSuggestion(suggestion) {
+        const item = this.findItem(suggestion.uuid);
+        if (item) {
+            this.addLine({ item, variantId: item.variants?.[0]?.id ?? null, addonIds: [], qty: 1, notes: '' });
+            this.upsell = this.upsell.filter((s) => s.uuid !== suggestion.uuid);
+        }
+    },
+
+    findItem(uuid) {
+        for (const category of this.categories) {
+            const match = category.items.find((i) => i.uuid === uuid);
+            if (match) {
+                return match;
+            }
+        }
+        return null;
     },
 
     /** Ask for the bill — freezes the tab and rings reception. */
