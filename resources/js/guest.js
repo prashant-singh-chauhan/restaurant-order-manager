@@ -24,10 +24,33 @@ Alpine.data('guestMenu', () => ({
     showCart: false,
     showService: false,
     serviceToast: '',
+    // billing / pay
+    billing: false,
+    paying: false,
+    payError: '',
+    paid: false,
+    splitWays: 1,
 
     async init() {
         await Promise.all([this.loadMenu(), this.loadSession()]);
         this.loading = false;
+    },
+
+    get billRequested() {
+        return this.session?.status === 'bill_requested';
+    },
+
+    get grandTotal() {
+        return this.session?.totals?.total ?? '0.00';
+    },
+
+    /** Your share when splitting the bill N ways (remainder on the first payer). */
+    get splitShare() {
+        const total = Math.round(parseFloat(this.grandTotal) * 100);
+        const ways = Math.max(1, this.splitWays);
+        const base = Math.floor(total / ways);
+        const remainder = total - base * ways;
+        return ((base + remainder) / 100).toFixed(2);
     },
 
     async loadMenu() {
@@ -208,6 +231,115 @@ Alpine.data('guestMenu', () => ({
         } catch (e) {
             // ignore — the throttle or a dropped request; the guest can retry
         }
+    },
+
+    /** Ask for the bill — freezes the tab and rings reception. */
+    async requestBill() {
+        if (this.billing) {
+            return;
+        }
+        this.billing = true;
+        try {
+            const res = await fetch('/api/guest/bill', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                credentials: 'same-origin',
+            });
+            if (res.ok) {
+                await this.loadSession();
+                this.serviceToast = 'Bill requested — staff are on it';
+                setTimeout(() => (this.serviceToast = ''), 2500);
+            }
+        } finally {
+            this.billing = false;
+        }
+    },
+
+    /**
+     * Pay the whole tab online. Opens Razorpay checkout against the pre-created
+     * order; the server settles authoritatively on the webhook, so we poll the
+     * session for the "paid" truth rather than trusting the client callback.
+     */
+    async payOnline() {
+        if (this.paying) {
+            return;
+        }
+        this.paying = true;
+        this.payError = '';
+        try {
+            const res = await fetch('/api/guest/payment/intent', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                credentials: 'same-origin',
+            });
+            if (! res.ok) {
+                throw new Error('intent');
+            }
+            const intent = await res.json();
+            await this.openCheckout(intent);
+        } catch (e) {
+            this.payError = 'Could not start payment. Please try again or pay at the counter.';
+            this.paying = false;
+        }
+    },
+
+    openCheckout(intent) {
+        return new Promise((resolve) => {
+            const launch = () => {
+                const rzp = new window.Razorpay({
+                    key: intent.key,
+                    order_id: intent.order_id,
+                    amount: Math.round(parseFloat(intent.amount) * 100),
+                    currency: 'INR',
+                    name: intent.restaurant,
+                    theme: { color: '#e0a83e' },
+                    handler: () => this.awaitPaid(),
+                    modal: { ondismiss: () => { this.paying = false; resolve(); } },
+                });
+                rzp.on('payment.failed', () => {
+                    this.payError = 'Payment failed. Please try again.';
+                    this.paying = false;
+                });
+                rzp.open();
+                resolve();
+            };
+
+            if (window.Razorpay) {
+                launch();
+            } else {
+                const script = document.createElement('script');
+                script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+                script.onload = launch;
+                script.onerror = () => {
+                    this.payError = 'Could not load the payment window.';
+                    this.paying = false;
+                    resolve();
+                };
+                document.head.appendChild(script);
+            }
+        });
+    },
+
+    /** Poll the session until the webhook has settled it as paid. */
+    async awaitPaid() {
+        for (let i = 0; i < 20; i++) {
+            await new Promise((r) => setTimeout(r, 1500));
+            await this.loadSession();
+            if (this.session?.status === 'closed') {
+                this.paid = true;
+                this.paying = false;
+                return;
+            }
+        }
+        this.paying = false;
     },
 
     async placeOrder() {

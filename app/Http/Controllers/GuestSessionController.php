@@ -24,7 +24,10 @@ class GuestSessionController extends Controller
 
         $session->load('table', 'restaurant');
 
-        return view('guest.session', ['session' => $session]);
+        return view('guest.session', [
+            'session' => $session,
+            'paymentsEnabled' => filled(config('services.razorpay.key')),
+        ]);
     }
 
     /**

@@ -177,9 +177,82 @@
                         <span class="font-display text-xl text-primary" x-text="'₹' + (session.totals ? session.totals.total : '0.00')"></span>
                     </div>
                 </div>
-                <p class="mt-3 text-center text-sm text-base-content/40">Still hungry? Add more above — one bill, no waiting.</p>
+
+                {{-- Before the bill is asked for: request it --}}
+                <template x-if="!billRequested">
+                    <div class="mt-4">
+                        <button
+                            type="button"
+                            x-on:click="requestBill()"
+                            x-bind:disabled="billing"
+                            class="flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/40 bg-primary/10 px-5 py-3 font-semibold text-primary transition active:scale-[0.98] disabled:opacity-60"
+                        >
+                            <span x-show="!billing">🧾 Request bill</span>
+                            <span x-show="billing" class="loading loading-spinner loading-sm"></span>
+                        </button>
+                        <p class="mt-3 text-center text-sm text-base-content/40">Still hungry? Add more above — one bill, no waiting.</p>
+                    </div>
+                </template>
+
+                {{-- Bill requested: pay panel --}}
+                <template x-if="billRequested">
+                    <div class="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+                        <div class="flex items-center gap-2 text-sm font-medium text-primary">
+                            <span class="loading loading-ring loading-xs"></span> Bill requested — pay when ready
+                        </div>
+
+                        {{-- Split helper --}}
+                        <div class="mt-4 flex items-center justify-between rounded-xl bg-base-300/30 p-3">
+                            <div>
+                                <div class="text-xs uppercase tracking-wider opacity-50">Split the bill</div>
+                                <div class="text-sm">
+                                    <span class="font-semibold text-primary" x-text="'₹' + splitShare"></span>
+                                    <span class="opacity-60"> each</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <button type="button" x-on:click="splitWays = Math.max(1, splitWays - 1)" class="grid size-8 place-items-center rounded-full bg-base-300 text-lg active:scale-90">−</button>
+                                <span class="w-8 text-center text-sm" x-text="splitWays + (splitWays === 1 ? ' way' : ' ways')"></span>
+                                <button type="button" x-on:click="splitWays = splitWays + 1" class="grid size-8 place-items-center rounded-full bg-base-300 text-lg active:scale-90">+</button>
+                            </div>
+                        </div>
+                        <p x-show="splitWays > 1" class="mt-2 text-center text-xs text-base-content/40">Each person can pay their share at the counter, or one taps below to settle the full tab.</p>
+
+                        @if ($paymentsEnabled)
+                            <button
+                                type="button"
+                                x-on:click="payOnline()"
+                                x-bind:disabled="paying"
+                                class="mt-4 flex w-full items-center justify-between rounded-2xl bg-primary px-5 py-3.5 font-semibold text-primary-content shadow-lg shadow-primary/25 transition active:scale-[0.98] disabled:opacity-60"
+                            >
+                                <span class="flex items-center gap-2">
+                                    <span x-show="paying" class="loading loading-spinner loading-sm"></span>
+                                    <span x-text="paying ? 'Waiting for payment…' : 'Pay online'"></span>
+                                </span>
+                                <span x-text="'₹' + grandTotal"></span>
+                            </button>
+                            <div x-show="payError" x-transition class="mt-3 rounded-xl bg-error/10 p-3 text-sm text-error">
+                                <span x-text="payError"></span>
+                                <button type="button" x-on:click="payOnline()" class="ml-2 underline">Retry</button>
+                            </div>
+                        @else
+                            <div class="mt-4 rounded-2xl bg-base-300/40 px-5 py-3.5 text-center text-sm text-base-content/60">
+                                Please pay at the counter — the staff have your bill.
+                            </div>
+                        @endif
+                    </div>
+                </template>
             </div>
         </template>
+
+        {{-- Paid success overlay --}}
+        <div x-show="paid" x-transition.opacity class="fixed inset-0 z-[70] grid place-items-center bg-base-100/95 p-6 text-center backdrop-blur-xl">
+            <div>
+                <div class="mx-auto grid size-20 place-items-center rounded-full bg-success/15 text-4xl text-success">✓</div>
+                <h2 class="mt-5 font-display text-2xl">Payment received</h2>
+                <p class="mt-2 text-base-content/50">Thank you for dining with us. Your tab is settled.</p>
+            </div>
+        </div>
 
         {{-- Item sheet --}}
         <div x-show="sheetItem" x-transition.opacity class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" x-on:click="closeSheet()"></div>

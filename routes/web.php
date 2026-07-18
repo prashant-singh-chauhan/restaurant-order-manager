@@ -39,6 +39,12 @@ Route::middleware('guest.session')->group(function () {
         Route::post('/service', [GuestApiController::class, 'requestService'])
             ->middleware('throttle:6,1')
             ->name('guest.api.service');
+        Route::post('/bill', [GuestApiController::class, 'requestBill'])
+            ->middleware('throttle:6,1')
+            ->name('guest.api.bill');
+        Route::post('/payment/intent', [GuestApiController::class, 'paymentIntent'])
+            ->middleware('throttle:6,1')
+            ->name('guest.api.payment.intent');
     });
 });
 

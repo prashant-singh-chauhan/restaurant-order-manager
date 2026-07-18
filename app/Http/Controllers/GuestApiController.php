@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\GenerateInvoiceAction;
 use App\Actions\PlaceOrderRoundAction;
+use App\Actions\PrepareBillAction;
+use App\Actions\RequestBillAction;
 use App\Actions\RequestService;
 use App\Enums\ServiceRequestType;
+use App\Enums\SessionStatus;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\TableSessionResource;
 use App\Models\TableSession;
@@ -89,6 +93,48 @@ class GuestApiController extends Controller
         );
 
         return new OrderResource($order);
+    }
+
+    /**
+     * The guest asks for the bill — the tab freezes and reception is notified.
+     */
+    public function requestBill(Request $request, RequestBillAction $action): JsonResponse
+    {
+        $session = $this->resolveSession($request);
+
+        $action->handle($session);
+
+        return response()->json(['status' => SessionStatus::BillRequested->value], 200);
+    }
+
+    /**
+     * Open a Razorpay checkout for the whole tab. Freezes the tab (bill request),
+     * generates the invoice, and pre-creates the gateway order so checkout opens
+     * with no further server calls. 503 when online payment isn't configured.
+     */
+    public function paymentIntent(
+        Request $request,
+        RequestBillAction $requestBill,
+        GenerateInvoiceAction $generate,
+        PrepareBillAction $prepare,
+    ): JsonResponse {
+        $session = $this->resolveSession($request);
+
+        abort_unless(filled(config('services.razorpay.key')), 503, 'Online payment is unavailable.');
+
+        if ($session->status === SessionStatus::Open) {
+            $requestBill->handle($session);
+        }
+
+        $invoice = $prepare->handle($generate->handle($session));
+
+        return response()->json([
+            'key' => config('services.razorpay.key'),
+            'order_id' => $invoice->gateway_order_id,
+            'amount' => $invoice->total,
+            'invoice_uuid' => $invoice->uuid,
+            'restaurant' => $session->restaurant->name,
+        ]);
     }
 
     /**

@@ -3,6 +3,7 @@
 use App\Actions\AcceptOrderRound;
 use App\Actions\AcknowledgeServiceRequest;
 use App\Actions\GenerateInvoiceAction;
+use App\Actions\RefundInvoiceAction;
 use App\Actions\RejectOrderRound;
 use App\Actions\RequestBillAction;
 use App\Actions\SettleInvoiceAction;
@@ -14,12 +15,19 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\ServiceRequest;
 use App\Models\TableSession;
+use App\Support\ManagerPin;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 new class extends Component
 {
     public ?int $billInvoiceId = null;
+
+    public bool $showRefund = false;
+
+    public string $refundReason = '';
+
+    public string $managerPin = '';
 
     /**
      * Refresh instantly on any reception broadcast (latency); wire:poll is the
@@ -96,7 +104,7 @@ new class extends Component
     public function billInvoice(): ?Invoice
     {
         return $this->billInvoiceId
-            ? Invoice::with('session.table')->find($this->billInvoiceId)
+            ? Invoice::with('session.table', 'payments')->find($this->billInvoiceId)
             : null;
     }
 
@@ -104,6 +112,26 @@ new class extends Component
     {
         $settle->handle(Invoice::findOrFail($this->billInvoiceId), PaymentMode::from($mode), auth()->user());
         $this->billInvoiceId = null;
+        unset($this->sessions);
+    }
+
+    /**
+     * Reverse an online charge. Money leaving the till needs a manager PIN — any
+     * receptionist device can start it, but only a manager's PIN authorises it.
+     */
+    public function refund(RefundInvoiceAction $action): void
+    {
+        $manager = ManagerPin::verify(auth()->user()->restaurant, $this->managerPin);
+
+        if ($manager === null) {
+            $this->addError('managerPin', __('A manager PIN is required to refund.'));
+
+            return;
+        }
+
+        $action->handle(Invoice::findOrFail($this->billInvoiceId), $manager, $this->refundReason ?: null);
+
+        $this->reset('showRefund', 'refundReason', 'managerPin', 'billInvoiceId');
         unset($this->sessions);
     }
 
@@ -137,7 +165,11 @@ new class extends Component
                 <div class="card-body gap-3 p-4">
                     <div class="flex items-center justify-between">
                         <span class="font-display text-lg">{{ $session->table->name }}</span>
-                        <span class="badge badge-sm badge-ghost">{{ $session->orders->count() }} rounds</span>
+                        @if ($session->status === SessionStatus::BillRequested)
+                            <span class="badge badge-sm badge-primary gap-1">🧾 Bill requested</span>
+                        @else
+                            <span class="badge badge-sm badge-ghost">{{ $session->orders->count() }} rounds</span>
+                        @endif
                     </div>
 
                     <div class="flex flex-col gap-2">
@@ -165,7 +197,13 @@ new class extends Component
                         <span class="font-medium text-primary">₹{{ $session->computeTotals()['total'] }}</span>
                     </div>
 
-                    <button wire:click="openBill({{ $session->id }})" class="btn btn-primary btn-sm btn-block">Bill</button>
+                    <button wire:click="openBill({{ $session->id }})" @class([
+                        'btn btn-sm btn-block',
+                        'btn-primary animate-pulse' => $session->status === SessionStatus::BillRequested,
+                        'btn-outline btn-primary' => $session->status !== SessionStatus::BillRequested,
+                    ])>
+                        {{ $session->status === SessionStatus::BillRequested ? 'Settle bill' : 'Bill' }}
+                    </button>
                 </div>
             </div>
         @empty
@@ -195,9 +233,18 @@ new class extends Component
                     <div class="flex justify-between border-t border-white/5 pt-1 font-semibold text-primary"><span>Total</span><span>₹{{ $this->billInvoice->total }}</span></div>
                 </div>
 
+                @php($capturedOnline = $this->billInvoice->payments->where('status', \App\Enums\PaymentStatus::Captured))
+
                 @if ($this->billInvoice->status === \App\Enums\InvoiceStatus::Paid)
                     <div class="alert alert-success mt-4">Paid · {{ $this->billInvoice->payment_mode?->value }}</div>
+                @elseif ($this->billInvoice->status === \App\Enums\InvoiceStatus::Refunded)
+                    <div class="alert alert-warning mt-4">Refunded</div>
                 @else
+                    @if ($capturedOnline->isNotEmpty())
+                        <div class="alert alert-info mt-4 text-sm">
+                            Collected online: ₹{{ $capturedOnline->sum(fn ($p) => (float) $p->amount) }} — the balance settles the rest.
+                        </div>
+                    @endif
                     <div class="mt-4">
                         <div class="mb-2 text-sm opacity-70">Settle with</div>
                         <div class="join w-full">
@@ -206,6 +253,24 @@ new class extends Component
                             <button wire:click="settle('upi')" class="btn btn-primary join-item flex-1">UPI</button>
                         </div>
                     </div>
+                @endif
+
+                {{-- Refund a collected online charge (manager PIN) --}}
+                @if ($capturedOnline->isNotEmpty())
+                    @if (! $showRefund)
+                        <button wire:click="$set('showRefund', true)" class="btn btn-ghost btn-error btn-sm mt-3">Refund online payment</button>
+                    @else
+                        <div class="mt-3 rounded-box border border-error/30 bg-error/5 p-3">
+                            <div class="text-sm font-medium text-error">Refund ₹{{ $capturedOnline->sum(fn ($p) => (float) $p->amount) }}</div>
+                            <input type="text" wire:model="refundReason" placeholder="Reason (optional)" class="input input-sm mt-2 w-full">
+                            <input type="password" inputmode="numeric" wire:model="managerPin" placeholder="Manager PIN" class="input input-sm mt-2 w-full">
+                            @error('managerPin')<div class="mt-1 text-xs text-error">{{ $message }}</div>@enderror
+                            <div class="mt-2 flex gap-2">
+                                <button wire:click="refund" class="btn btn-error btn-sm flex-1">Confirm refund</button>
+                                <button wire:click="$set('showRefund', false)" class="btn btn-ghost btn-sm">Cancel</button>
+                            </div>
+                        </div>
+                    @endif
                 @endif
 
                 <div class="modal-action">

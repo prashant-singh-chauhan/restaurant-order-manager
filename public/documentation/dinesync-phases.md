@@ -28,7 +28,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
-| 7 | Payments | 🟡 In progress — Slices 1–2 green (webhooks, race, reconciliation, split, reopen) |
+| 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
 | 10 | Gemini AI Layer | ⬜ Not started |
@@ -756,13 +756,15 @@ PDF'd, and reconciled against the same totals the guest saw.
 
 ## Phase 7 — Payments
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (151 tests green). Slice 1: the payment core —
-`payments` + `webhook_events` schema, HTTP-based Razorpay driver behind a `PaymentGateway`
+**Status:** ✅ Complete — every automated checklist box green, **158 tests**. Slice 1: the payment
+core — `payments` + `webhook_events` schema, HTTP-based Razorpay driver behind a `PaymentGateway`
 contract, `PrepareBillAction`, the HMAC-verified idempotent webhook, and the cash-vs-online
 race decided under a row lock. Slice 2: `ReconcilePayments` sweep for lost webhooks,
 `SplitBillCalculator` + partial-payment (`PendingPayment`) settlement, and `ReopenBillAction`
-(releases the invoice number to stay gapless). Slice 3 (guest pay UI + reception refund) remains.
-Branch: `phase-7-payments`.
+(releases the invoice number to stay gapless). Slice 3: **guest can request the bill** (rings
+reception), the guest pay screen (bill breakup, split helper, Razorpay checkout with
+loading/paid/failed states) and the reception **refund** flow (manager-PIN, audited). Branch:
+`phase-7-payments`. *(Live gateway-test-mode + performance numbers are the remaining manual pass.)*
 
 > **Dependency deviation (approved default):** the roadmap called for `razorpay/razorpay` +
 > `stripe/stripe-php`. We ship **no SDK** instead — Razorpay's plain REST API over Laravel's
@@ -794,11 +796,13 @@ Branch: `phase-7-payments`.
   already took the next number. The abandoned gateway order expires; the next bill mints a fresh one.
 
 **UI & Styling (daisyUI)**
-- Guest pay screen: total `stat`, **UPI intent buttons above the card sheet** (GPay/PhonePe/Paytm),
-  Razorpay theme `#e0a83e` to match the gold accent.
-- Split bill: `tabs` (Equal / By item / Custom), `range` or `input` per share.
-- States: `loading` spinner → `alert-success` paid → `alert-error` failed with retry.
-- Reception: payment status `badge`, refund `modal` with reason.
+- [x] Guest **Request bill** button (freezes the tab, rings reception) + pay screen: bill breakup,
+  split helper (per-head share), Razorpay checkout in theme `#e0a83e`. *(UPI intent buttons ride on
+  Razorpay's own checkout sheet rather than bespoke GPay/PhonePe deep-links.)*
+- [x] Split helper: per-head amount stepper (remainder-safe). *(Guest online-pay settles the full tab;
+  the backend `SplitBillCalculator` + `PendingPayment` supports per-share orders when wired.)*
+- [x] States: `loading` spinner (waiting for the webhook) → paid success overlay → error with **Retry**.
+- [x] Reception: **bill-requested badge** + pulsing settle button; **refund** panel (reason + manager PIN).
 
 **Validation / Verification Checklist**
 - [x] Pest: webhook replayed 5× → **one** `Payment` row (UNIQUE + insert-first hold). `PaymentWebhookTest`

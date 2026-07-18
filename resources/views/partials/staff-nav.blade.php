@@ -20,11 +20,19 @@
 @endhasanyrole
 
 @role('receptionist')
-    <li><a class="pointer-events-none opacity-50">Reception board <span class="badge badge-ghost badge-sm">Phase 5</span></a></li>
+    <li>
+        <a href="{{ route('dashboard.reception') }}" @class(['active' => request()->routeIs('dashboard.reception')])>
+            Reception board
+        </a>
+    </li>
 @endrole
 
 @role('kitchen')
-    <li><a class="pointer-events-none opacity-50">Kitchen display <span class="badge badge-ghost badge-sm">Phase 5</span></a></li>
+    <li>
+        <a href="{{ route('dashboard.kitchen') }}" @class(['active' => request()->routeIs('dashboard.kitchen')])>
+            Kitchen display
+        </a>
+    </li>
 @endrole
 
 @role('waiter')
