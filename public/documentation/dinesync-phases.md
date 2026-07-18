@@ -26,7 +26,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
-| 5 | Realtime, Reception Board & KDS | 🟡 In progress — Slice 1 (events + channel auth) green |
+| 5 | Realtime, Reception Board & KDS | 🟡 In progress — Slices 1–2 green (events, auth, state machine) |
 | 6 | Billing & Invoices | ⬜ Not started |
 | 7 | Payments | ⬜ Not started |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
@@ -622,8 +622,11 @@ schema; `ServiceRequest` model; the broadcast contract — `TableOccupied`, `Ord
 `share_code` leaks); `MenuAvailabilityChanged` now broadcasts. `TableOccupied`/`OrderRoundPlaced` wired
 into their actions. **Channel authorization as testable channel classes** (`SessionChannel`/
 `ReceptionChannel`/`KdsChannel`): guest tab by device-cookie hash, reception by front-of-house role,
-KDS by kitchen role — all tenant-scoped. **Slice 2** (staff actions + item status state machine) and
-**Slice 3** (Livewire boards + Echo client) remain. Branch: `phase-5-realtime`.
+KDS by kitchen role — all tenant-scoped. Slice 2 (117 tests green): the order-item status **state machine**
+(`OrderItemStatus::allowedNext`/`canTransitionTo`) + staff actions `AcceptOrderRound`, `RejectOrderRound`
+(reason → items voided), `UpdateOrderItemStatus` (legal-only, stamps ready/served/void), `AcknowledgeServiceRequest`,
+and guest `RequestService` (POST `/api/guest/service`) — each firing its event. **Slice 3** (Livewire reception
+board + KDS + Echo client) remains. Branch: `phase-5-realtime`.
 
 **Objective:** Every staff surface reflects reality within a second, and stays truthful when the
 socket drops.
@@ -659,13 +662,15 @@ socket drops.
 - Sound: "🔔 Enable sounds" `btn` on login unlocks `AudioContext` (browsers require the gesture).
 
 **Validation / Verification Checklist**
-- [~] Pest: `Event::fake` — each event fires on its trigger. `tests/Feature/BroadcastingTest.php` covers
-      `TableOccupied` (scan) and `OrderRoundPlaced` (round); the accept/reject/item-status/service events fire
-      from their Slice 2 actions.
+- [~] Pest: `Event::fake` — each event fires on its trigger. `TableOccupied`/`OrderRoundPlaced`
+      (`BroadcastingTest`); `OrderRoundAccepted`/`OrderRoundRejected`/`OrderItemStatusUpdated`/`ServiceRequested`
+      (`StaffActionsTest`); `MenuAvailabilityChanged` (`MenuBuilderTest`). Only `BillRequested` awaits its
+      trigger (Phase 6 `RequestBill`).
 - [x] Pest: channel auth — guest of session A cannot authorize `session.{B}`. `SessionChannel` (device-cookie hash).
 - [x] Pest: staff of Restaurant A cannot authorize `restaurant.B.reception`. `ReceptionChannel` (tenant + role).
 - [x] Pest: `kitchen` role cannot authorize the reception channel; reception role cannot authorize KDS. `KdsChannel`.
-- [ ] Pest: item status transitions follow the legal path; illegal jumps rejected. *(Slice 2)*
+- [x] Pest: item status transitions follow the legal path; illegal jumps rejected. `OrderItemStatus::canTransitionTo`
+      + `UpdateOrderItemStatus`; `tests/Feature/StaffActionsTest.php` (placed→served rejected; accept/reject rounds).
 - [ ] Manual (guide checkpoint): verify **every row** of the §6.1 event map with sound on.
 - [ ] Manual: `supervisorctl stop reverb` mid-service → polling keeps the board truthful →
       restart → clean single re-sync, no duplicate tickets.

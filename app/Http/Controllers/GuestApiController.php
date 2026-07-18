@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Actions\PlaceOrderRoundAction;
+use App\Actions\RequestService;
+use App\Enums\ServiceRequestType;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\TableSessionResource;
 use App\Models\TableSession;
@@ -10,6 +12,7 @@ use App\Services\MenuService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\Rule;
 
 /**
  * Guest API v1 (spec §7). Every action operates on the cookie-resolved session
@@ -86,6 +89,22 @@ class GuestApiController extends Controller
         );
 
         return new OrderResource($order);
+    }
+
+    /**
+     * A guest calls for service (waiter / water / cutlery / cleanup).
+     */
+    public function requestService(Request $request, RequestService $action): JsonResponse
+    {
+        $session = $this->resolveSession($request);
+
+        $validated = $request->validate([
+            'type' => ['required', Rule::enum(ServiceRequestType::class)],
+        ]);
+
+        $action->handle($session, ServiceRequestType::from($validated['type']));
+
+        return response()->json(['status' => 'requested'], 201);
     }
 
     private function resolveSession(Request $request): TableSession

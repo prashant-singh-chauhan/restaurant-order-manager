@@ -35,6 +35,9 @@ Route::middleware('guest.session')->group(function () {
         Route::post('/session/rounds', [GuestApiController::class, 'placeRound'])
             ->middleware('throttle:guest-orders')
             ->name('guest.api.rounds.store');
+        Route::post('/service', [GuestApiController::class, 'requestService'])
+            ->middleware('throttle:6,1')
+            ->name('guest.api.service');
     });
 });
 
