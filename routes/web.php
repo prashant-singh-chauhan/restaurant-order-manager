@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuestApiController;
 use App\Http\Controllers\GuestReviewController;
@@ -24,8 +25,20 @@ Route::domain('{slug}.'.config('app.tenant_domain'))->group(function () {
 });
 
 Route::get('/', function () {
-    return view('welcome');
-});
+    // A public marketing page must never 500 — degrade to no pricing if the DB is
+    // unavailable (e.g. before the first migrate).
+    $plans = rescue(
+        fn () => Plan::where('is_active', true)->orderBy('price_monthly')->get(),
+        collect(),
+        report: false,
+    );
+
+    return view('welcome', ['plans' => $plans]);
+})->name('home');
+
+Route::post('/contact', [ContactController::class, 'store'])
+    ->middleware('throttle:5,1')
+    ->name('contact');
 
 // Guest surfaces. Every route resolves the session from the device cookie only
 // (guest.session) — a client-supplied session id is never trusted.

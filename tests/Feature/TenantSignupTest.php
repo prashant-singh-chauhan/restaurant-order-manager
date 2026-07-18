@@ -35,13 +35,18 @@ it('gives each tenant a unique slug', function () {
 });
 
 it('lets a restaurant self-register on a trial and lands them on the dashboard', function () {
-    $this->post(route('register'), [
+    $response = $this->post(route('register'), [
         'restaurant_name' => 'Tandoor House',
         'name' => 'Rahul',
         'email' => 'rahul@tandoor.test',
         'password' => 'password123',
         'password_confirmation' => 'password123',
-    ])->assertRedirect(route('dashboard'));
+    ]);
+
+    // Redirected to their own subdomain's dashboard (port/domain vary by env).
+    expect($response->headers->get('Location'))
+        ->toContain('tandoor-house.'.config('app.tenant_domain'))
+        ->toContain('/dashboard');
 
     $owner = User::where('email', 'rahul@tandoor.test')->first();
 

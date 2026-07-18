@@ -30,7 +30,7 @@ class RegisterController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        [, $owner] = $createTenant->handle(
+        [$restaurant, $owner] = $createTenant->handle(
             restaurantName: $validated['restaurant_name'],
             ownerName: $validated['name'],
             ownerEmail: $validated['email'],
@@ -40,6 +40,17 @@ class RegisterController extends Controller
 
         Auth::login($owner);
 
-        return redirect()->route('dashboard');
+        // Land them on their own subdomain (their tenant space). For the session
+        // to carry across the subdomain, set SESSION_DOMAIN=.{tenant_domain}.
+        return redirect()->away($this->tenantDashboardUrl($request, $restaurant->slug));
+    }
+
+    private function tenantDashboardUrl(Request $request, string $slug): string
+    {
+        $host = $slug.'.'.config('app.tenant_domain');
+        $port = $request->getPort();
+        $portPart = in_array($port, [80, 443, null], true) ? '' : ':'.$port;
+
+        return $request->getScheme().'://'.$host.$portPart.'/dashboard';
     }
 }
