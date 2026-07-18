@@ -15,6 +15,7 @@
     <li><a href="{{ route('reviews') }}" @class(['active' => request()->routeIs('reviews')])>Reviews</a></li>
     <li><a href="{{ route('reports.z') }}" @class(['active' => request()->routeIs('reports.z')])>Z-Report</a></li>
     <li><a href="{{ route('billing') }}" @class(['active' => request()->routeIs('billing')])>Billing</a></li>
+    <li><a href="{{ route('onboarding') }}" @class(['active' => request()->routeIs('onboarding')])>Setup</a></li>
 @endrole
 
 @role('owner')
