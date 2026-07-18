@@ -70,6 +70,19 @@ Alpine.data('guestMenu', () => ({
         return this.cart.reduce((total, line) => total + this.linePrice(line), 0).toFixed(2);
     },
 
+    get sheetPrice() {
+        if (! this.sheetItem) {
+            return '0.00';
+        }
+
+        return this.linePrice({
+            item: this.sheetItem,
+            variantId: this.sheetVariantId,
+            addonIds: this.sheetAddonIds,
+            qty: this.sheetQty,
+        }).toFixed(2);
+    },
+
     linePrice(line) {
         const variant = line.item.variants.find((v) => v.id === line.variantId);
         const base = parseFloat(variant ? variant.price : line.item.price);
@@ -78,6 +91,43 @@ Alpine.data('guestMenu', () => ({
             return sum + (addon ? parseFloat(addon.price) : 0);
         }, 0);
         return (base + addons) * line.qty;
+    },
+
+    lineVariantName(line) {
+        return line.item.variants.find((v) => v.id === line.variantId)?.name ?? null;
+    },
+
+    lineAddonNames(line) {
+        return (line.addonIds || [])
+            .map((id) => line.item.addons.find((a) => a.id === id)?.name)
+            .filter(Boolean);
+    },
+
+    /** Descriptive one-line summary of a cart line's options. */
+    lineOptions(line) {
+        return [this.lineVariantName(line), ...this.lineAddonNames(line)].filter(Boolean).join(' · ');
+    },
+
+    incLine(index) {
+        this.cart[index].qty += 1;
+    },
+
+    decLine(index) {
+        if (this.cart[index].qty > 1) {
+            this.cart[index].qty -= 1;
+        } else {
+            this.removeLine(index);
+        }
+    },
+
+    /** No options → add straight to cart; otherwise open the sheet to configure. */
+    quickAdd(item) {
+        if (item.variants.length || item.addons.length) {
+            this.openSheet(item);
+
+            return;
+        }
+        this.cart.push({ item, variantId: null, addonIds: [], qty: 1, notes: '' });
     },
 
     openSheet(item) {

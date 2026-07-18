@@ -1,203 +1,296 @@
 <x-layouts.guest :title="$session->table->name">
-    <div x-data="guestMenu" x-cloak class="flex min-h-screen flex-col">
-        {{-- Sticky header: restaurant, table, share code --}}
-        <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100/90 px-4 py-3 backdrop-blur">
-            <div class="flex items-center justify-between gap-2">
-                <div>
-                    <div class="font-display text-lg leading-tight">{{ $session->restaurant->name }}</div>
-                    <div class="text-xs opacity-60">{{ $session->table->name }}</div>
+    <div x-data="guestMenu" x-cloak class="min-h-screen bg-base-100 pb-32">
+        {{-- Glass header --}}
+        <header class="sticky top-0 z-30 border-b border-white/5 bg-base-100/70 backdrop-blur-xl">
+            <div class="flex items-center justify-between gap-3 px-5 py-4">
+                <div class="min-w-0">
+                    <p class="text-[11px] font-medium uppercase tracking-[0.2em] text-primary/70">Now serving</p>
+                    <h1 class="truncate font-display text-xl leading-tight">{{ $session->restaurant->name }}</h1>
                 </div>
-                <div class="text-right">
-                    <div class="text-[10px] uppercase tracking-wide opacity-50">Share code</div>
-                    <div class="font-mono text-base tracking-widest text-primary">{{ $session->share_code }}</div>
+                <div class="shrink-0 rounded-2xl border border-white/10 bg-base-200/60 px-3 py-1.5 text-right">
+                    <div class="text-[10px] uppercase tracking-wider opacity-50">{{ $session->table->name }} · code</div>
+                    <div class="font-mono text-sm tracking-[0.3em] text-primary">{{ $session->share_code }}</div>
                 </div>
             </div>
-        </header>
 
-        {{-- Skeleton while the menu loads --}}
-        <div x-show="loading" class="flex flex-col gap-3 p-4">
-            <div class="skeleton h-8 w-2/3"></div>
-            <div class="skeleton h-28 w-full"></div>
-            <div class="skeleton h-28 w-full"></div>
-        </div>
-
-        <div x-show="!loading" class="flex flex-1 flex-col gap-3 p-4 pb-28">
-            {{-- Category chips --}}
-            <div class="tabs tabs-boxed overflow-x-auto">
+            {{-- Category pills --}}
+            <div x-show="!loading" class="flex gap-2 overflow-x-auto px-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <template x-for="cat in categories" :key="cat.uuid">
                     <button
                         type="button"
-                        class="tab whitespace-nowrap"
-                        :class="activeCategory === cat.uuid ? 'tab-active' : ''"
+                        class="shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-95 motion-safe:duration-200"
+                        :class="activeCategory === cat.uuid ? 'bg-primary text-primary-content shadow-lg shadow-primary/25' : 'bg-base-200 text-base-content/60 hover:bg-base-300'"
                         x-on:click="activeCategory = cat.uuid"
                         x-text="cat.name"
                     ></button>
                 </template>
             </div>
+        </header>
 
-            {{-- Search + veg filter --}}
-            <div class="flex items-center gap-2">
-                <input type="search" x-model="search" placeholder="Search dishes" class="input input-sm w-full">
-                <label class="flex shrink-0 cursor-pointer items-center gap-1 text-sm">
-                    <input type="checkbox" x-model="vegOnly" class="toggle toggle-success toggle-sm">
-                    Veg
-                </label>
-            </div>
+        {{-- Search + veg filter --}}
+        <div x-show="!loading" class="flex items-center gap-2 px-5 pt-4">
+            <label class="relative flex-1">
+                <svg class="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 opacity-40" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7" /><path stroke-linecap="round" d="m20 20-3-3" />
+                </svg>
+                <input
+                    type="search"
+                    x-model="search"
+                    placeholder="Search dishes"
+                    class="w-full rounded-full border border-white/10 bg-base-200/60 py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-primary/50"
+                >
+            </label>
+            <button
+                type="button"
+                x-on:click="vegOnly = !vegOnly"
+                class="flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2.5 text-sm font-medium transition"
+                :class="vegOnly ? 'border-success/50 bg-success/10 text-success' : 'border-white/10 bg-base-200/60 text-base-content/60'"
+            >
+                <span class="inline-flex size-3 items-center justify-center rounded-sm border border-current">
+                    <span class="size-1.5 rounded-full bg-current"></span>
+                </span>
+                Veg
+            </button>
+        </div>
 
-            {{-- Item grid --}}
-            <div class="grid gap-3">
-                <template x-for="item in visibleItems" :key="item.uuid">
-                    <div class="card bg-base-200 shadow-sm" :class="item.is_available ? '' : 'opacity-50'">
-                        <div class="card-body gap-2 p-4">
-                            <div class="flex items-start justify-between gap-2">
-                                <h3 class="flex items-center gap-2 font-medium">
-                                    <span
-                                        class="inline-flex size-3 shrink-0 items-center justify-center rounded-sm border"
-                                        :class="item.veg ? 'border-success' : 'border-error'"
-                                    >
-                                        <span class="block size-1.5 rounded-full" :class="item.veg ? 'bg-success' : 'bg-error'"></span>
-                                    </span>
-                                    <span x-text="item.name"></span>
-                                </h3>
-                                <span x-show="item.calories" class="badge badge-ghost badge-sm shrink-0" x-text="item.calories + ' kcal'"></span>
-                            </div>
-                            <p x-show="item.description" class="text-sm opacity-70" x-text="item.description"></p>
-                            <div class="mt-1 flex items-center justify-between">
-                                <span class="font-semibold text-primary" x-text="'₹' + item.price"></span>
+        {{-- Skeletons --}}
+        <div x-show="loading" class="space-y-3 px-5 pt-6">
+            <div class="skeleton h-24 w-full rounded-3xl"></div>
+            <div class="skeleton h-24 w-full rounded-3xl"></div>
+            <div class="skeleton h-24 w-full rounded-3xl"></div>
+        </div>
+
+        {{-- Items --}}
+        <div x-show="!loading" class="space-y-3 px-5 pt-4">
+            <template x-for="item in visibleItems" :key="item.uuid">
+                <div
+                    class="flex gap-4 rounded-3xl border border-white/5 bg-base-200/50 p-4 transition hover:border-white/10 motion-safe:duration-200"
+                    :class="item.is_available ? '' : 'opacity-40'"
+                >
+                    {{-- Gradient tile with the dish initial --}}
+                    <div class="relative grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-linear-to-br from-primary/25 to-base-300 font-display text-2xl text-primary/80">
+                        <span x-text="item.name.charAt(0)"></span>
+                        <span class="absolute left-1 top-1 inline-flex size-3 items-center justify-center rounded-sm border bg-base-100/70" :class="item.veg ? 'border-success' : 'border-error'">
+                            <span class="size-1.5 rounded-full" :class="item.veg ? 'bg-success' : 'bg-error'"></span>
+                        </span>
+                    </div>
+
+                    <div class="flex min-w-0 flex-1 flex-col">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="font-medium leading-tight" x-text="item.name"></h3>
+                            <span x-show="item.calories" class="shrink-0 rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] opacity-70" x-text="item.calories + ' kcal'"></span>
+                        </div>
+                        <p x-show="item.description" class="mt-0.5 line-clamp-2 text-sm text-base-content/50" x-text="item.description"></p>
+
+                        <div class="mt-auto flex items-center justify-between pt-2">
+                            <span class="font-semibold text-primary" x-text="'₹' + item.price"></span>
+
+                            <template x-if="item.is_available">
                                 <button
                                     type="button"
-                                    class="btn btn-primary btn-sm"
-                                    x-show="item.is_available"
-                                    x-on:click="openSheet(item)"
-                                >Add</button>
-                                <span x-show="!item.is_available" class="badge badge-error">Sold out</span>
+                                    x-on:click="quickAdd(item)"
+                                    class="rounded-full bg-primary/15 px-4 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary hover:text-primary-content active:scale-95 motion-safe:duration-150"
+                                >
+                                    <span x-show="!(item.variants.length || item.addons.length)">Add</span>
+                                    <span x-show="item.variants.length || item.addons.length">Customize</span>
+                                </button>
+                            </template>
+                            <span x-show="!item.is_available" class="rounded-full bg-error/15 px-3 py-1 text-xs font-medium text-error">Sold out</span>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <p x-show="!visibleItems.length" class="py-12 text-center text-sm opacity-50">No dishes match your filters.</p>
+        </div>
+
+        {{-- Running tab --}}
+        <template x-if="session && session.rounds && session.rounds.length">
+            <div class="mx-5 mt-6 rounded-3xl border border-white/5 bg-base-200/40 p-5">
+                <div class="mb-4 flex items-center justify-between">
+                    <h2 class="font-display text-lg">Your tab</h2>
+                    <span class="rounded-full bg-base-300/70 px-3 py-1 text-xs opacity-70" x-text="session.rounds.length + (session.rounds.length === 1 ? ' round' : ' rounds')"></span>
+                </div>
+
+                <div class="space-y-4">
+                    <template x-for="round in session.rounds" :key="round.uuid">
+                        <div>
+                            <div class="mb-1 text-[11px] font-medium uppercase tracking-wider text-primary/60" x-text="'Round ' + round.round_no"></div>
+                            <template x-for="line in round.items" :key="line.uuid">
+                                <div class="flex items-center justify-between py-1 text-sm">
+                                    <span class="text-base-content/80"><span x-text="line.qty"></span>× <span x-text="line.name"></span></span>
+                                    <span class="rounded-full bg-base-300/70 px-2 py-0.5 text-[11px] capitalize opacity-70" x-text="line.status"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <div class="mt-4 flex items-center justify-between border-t border-white/5 pt-3">
+                    <span class="text-sm opacity-60">Total so far</span>
+                    <span class="font-display text-xl text-primary" x-text="'₹' + (session.totals ? session.totals.total : '0.00')"></span>
+                </div>
+                <p class="mt-3 text-center text-sm text-base-content/40">Still hungry? Add more above — one bill, no waiting.</p>
+            </div>
+        </template>
+
+        {{-- Item sheet --}}
+        <div x-show="sheetItem" x-transition.opacity class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" x-on:click="closeSheet()"></div>
+        <div
+            x-show="sheetItem"
+            x-transition:enter="transition motion-safe:duration-300 ease-out"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            x-transition:leave="transition motion-safe:duration-200 ease-in"
+            x-transition:leave-start="translate-y-0"
+            x-transition:leave-end="translate-y-full"
+            class="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85vh] max-w-2xl overflow-y-auto rounded-t-3xl border-t border-white/10 bg-base-200 p-5 pb-8"
+        >
+            <div class="mx-auto mb-4 h-1.5 w-10 rounded-full bg-white/15"></div>
+
+            <template x-if="sheetItem">
+                <div>
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="font-display text-xl" x-text="sheetItem.name"></h3>
+                        <span class="shrink-0 font-semibold text-primary" x-text="'₹' + sheetItem.price"></span>
+                    </div>
+                    <p x-show="sheetItem.description" class="mt-1 text-sm text-base-content/50" x-text="sheetItem.description"></p>
+
+                    <div x-show="sheetItem.variants.length" class="mt-5">
+                        <p class="mb-2 text-sm font-medium text-base-content/70">Choose an option</p>
+                        <div class="flex flex-col gap-2">
+                            <template x-for="variant in sheetItem.variants" :key="variant.id">
+                                <label
+                                    class="flex cursor-pointer items-center justify-between rounded-2xl border px-4 py-3 transition"
+                                    :class="sheetVariantId === variant.id ? 'border-primary bg-primary/10' : 'border-white/10 bg-base-300/40'"
+                                >
+                                    <span class="flex items-center gap-3">
+                                        <input type="radio" :value="variant.id" x-model.number="sheetVariantId" class="radio radio-primary radio-sm">
+                                        <span x-text="variant.name"></span>
+                                    </span>
+                                    <span class="text-sm opacity-70" x-text="'₹' + variant.price"></span>
+                                </label>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div x-show="sheetItem.addons.length" class="mt-5">
+                        <p class="mb-2 text-sm font-medium text-base-content/70">Add-ons</p>
+                        <div class="flex flex-col gap-2">
+                            <template x-for="addon in sheetItem.addons" :key="addon.id">
+                                <label
+                                    class="flex cursor-pointer items-center justify-between rounded-2xl border px-4 py-3 transition"
+                                    :class="sheetAddonIds.includes(addon.id) ? 'border-primary bg-primary/10' : 'border-white/10 bg-base-300/40'"
+                                >
+                                    <span class="flex items-center gap-3">
+                                        <input type="checkbox" :value="addon.id" x-model.number="sheetAddonIds" class="checkbox checkbox-primary checkbox-sm">
+                                        <span x-text="addon.name"></span>
+                                    </span>
+                                    <span class="text-sm opacity-70" x-text="'+₹' + addon.price"></span>
+                                </label>
+                            </template>
+                        </div>
+                    </div>
+
+                    <label class="mt-5 block">
+                        <span class="mb-2 block text-sm font-medium text-base-content/70">Notes</span>
+                        <textarea x-model="sheetNotes" rows="2" placeholder="e.g. less spicy, no onion" class="w-full rounded-2xl border border-white/10 bg-base-300/40 p-3 text-sm outline-none transition focus:border-primary/50"></textarea>
+                    </label>
+
+                    <div class="mt-5 flex items-center justify-between">
+                        <span class="text-sm font-medium text-base-content/70">Quantity</span>
+                        <div class="flex items-center gap-4">
+                            <button type="button" x-on:click="sheetQty = Math.max(1, sheetQty - 1)" class="grid size-9 place-items-center rounded-full bg-base-300 text-xl transition active:scale-90">−</button>
+                            <span class="w-6 text-center font-semibold" x-text="sheetQty"></span>
+                            <button type="button" x-on:click="sheetQty = sheetQty + 1" class="grid size-9 place-items-center rounded-full bg-base-300 text-xl transition active:scale-90">+</button>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        x-on:click="addToCart()"
+                        class="mt-6 flex w-full items-center justify-between rounded-2xl bg-primary px-5 py-3.5 font-semibold text-primary-content shadow-lg shadow-primary/25 transition active:scale-[0.98]"
+                    >
+                        <span>Add to cart</span>
+                        <span x-text="'₹' + sheetPrice"></span>
+                    </button>
+                </div>
+            </template>
+        </div>
+
+        {{-- Floating cart button --}}
+        <div
+            x-show="cartCount"
+            x-transition:enter="transition motion-safe:duration-300 ease-out"
+            x-transition:enter-start="translate-y-24 opacity-0"
+            x-transition:enter-end="translate-y-0 opacity-100"
+            class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-2xl p-4"
+        >
+            <button
+                type="button"
+                x-on:click="showCart = true"
+                class="flex w-full items-center justify-between rounded-2xl bg-primary px-5 py-4 font-semibold text-primary-content shadow-2xl shadow-primary/30 transition active:scale-[0.98]"
+            >
+                <span class="flex items-center gap-2">
+                    <span class="grid size-6 place-items-center rounded-full bg-primary-content/20 text-sm" x-text="cartCount"></span>
+                    View cart
+                </span>
+                <span x-text="'₹' + cartTotal"></span>
+            </button>
+        </div>
+
+        {{-- Cart sheet --}}
+        <div x-show="showCart" x-transition.opacity class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" x-on:click="showCart = false"></div>
+        <div
+            x-show="showCart"
+            x-transition:enter="transition motion-safe:duration-300 ease-out"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            x-transition:leave="transition motion-safe:duration-200 ease-in"
+            x-transition:leave-start="translate-y-0"
+            x-transition:leave-end="translate-y-full"
+            class="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85vh] max-w-2xl overflow-y-auto rounded-t-3xl border-t border-white/10 bg-base-200 p-5 pb-8"
+        >
+            <div class="mx-auto mb-4 h-1.5 w-10 rounded-full bg-white/15"></div>
+            <h3 class="font-display text-xl">Your order</h3>
+
+            <div class="mt-4">
+                <template x-for="(line, index) in cart" :key="index">
+                    <div class="flex items-start justify-between gap-3 border-b border-white/5 py-3">
+                        <div class="min-w-0">
+                            <div class="font-medium" x-text="line.item.name"></div>
+                            <div x-show="lineOptions(line)" class="text-xs text-base-content/50" x-text="lineOptions(line)"></div>
+                            <div x-show="line.notes" class="text-xs italic text-base-content/40" x-text="line.notes"></div>
+                        </div>
+                        <div class="flex shrink-0 flex-col items-end gap-2">
+                            <span class="text-sm font-medium text-primary" x-text="'₹' + linePrice(line).toFixed(2)"></span>
+                            <div class="flex items-center gap-2">
+                                <button type="button" x-on:click="decLine(index)" class="grid size-7 place-items-center rounded-full bg-base-300 transition active:scale-90">−</button>
+                                <span class="w-4 text-center text-sm" x-text="line.qty"></span>
+                                <button type="button" x-on:click="incLine(index)" class="grid size-7 place-items-center rounded-full bg-base-300 transition active:scale-90">+</button>
                             </div>
                         </div>
                     </div>
                 </template>
             </div>
 
-            {{-- Running tab --}}
-            <template x-if="session && session.rounds && session.rounds.length">
-                <div class="mt-2">
-                    <div class="divider text-sm opacity-70">Your tab</div>
-                    <ul class="timeline timeline-vertical timeline-compact">
-                        <template x-for="round in session.rounds" :key="round.uuid">
-                            <li>
-                                <div class="timeline-start text-xs opacity-60" x-text="'Round ' + round.round_no"></div>
-                                <div class="timeline-middle">
-                                    <span class="badge badge-xs badge-primary"></span>
-                                </div>
-                                <div class="timeline-end mb-4 w-full">
-                                    <template x-for="line in round.items" :key="line.uuid">
-                                        <div class="flex justify-between text-sm">
-                                            <span><span x-text="line.qty"></span>× <span x-text="line.name"></span></span>
-                                            <span class="badge badge-ghost badge-sm" x-text="line.status"></span>
-                                        </div>
-                                    </template>
-                                </div>
-                            </li>
-                        </template>
-                    </ul>
-                    <div class="mt-2 flex justify-between font-medium">
-                        <span>Total so far</span>
-                        <span x-text="'₹' + (session.totals ? session.totals.total : '0.00')"></span>
-                    </div>
-                    <p class="mt-3 text-center text-sm opacity-60">Still hungry? Add more above — it all lands on one bill.</p>
-                </div>
-            </template>
-        </div>
-
-        {{-- Item sheet (bottom) --}}
-        <template x-if="sheetItem">
-            <div class="modal modal-open modal-bottom sm:modal-middle">
-                <div class="modal-box">
-                    <h3 class="font-medium" x-text="sheetItem.name"></h3>
-
-                    <div x-show="sheetItem.variants.length" class="mt-3 flex flex-col gap-1">
-                        <span class="text-sm font-medium">Choose an option</span>
-                        <template x-for="variant in sheetItem.variants" :key="variant.id">
-                            <label class="flex cursor-pointer items-center justify-between py-1">
-                                <span class="flex items-center gap-2">
-                                    <input type="radio" :value="variant.id" x-model.number="sheetVariantId" class="radio radio-sm">
-                                    <span x-text="variant.name"></span>
-                                </span>
-                                <span class="text-sm opacity-70" x-text="'₹' + variant.price"></span>
-                            </label>
-                        </template>
-                    </div>
-
-                    <div x-show="sheetItem.addons.length" class="mt-3 flex flex-col gap-1">
-                        <span class="text-sm font-medium">Add-ons</span>
-                        <template x-for="addon in sheetItem.addons" :key="addon.id">
-                            <label class="flex cursor-pointer items-center justify-between py-1">
-                                <span class="flex items-center gap-2">
-                                    <input type="checkbox" :value="addon.id" x-model.number="sheetAddonIds" class="checkbox checkbox-sm">
-                                    <span x-text="addon.name"></span>
-                                </span>
-                                <span class="text-sm opacity-70" x-text="'+₹' + addon.price"></span>
-                            </label>
-                        </template>
-                    </div>
-
-                    <label class="mt-3 flex flex-col gap-1">
-                        <span class="text-sm font-medium">Notes</span>
-                        <textarea x-model="sheetNotes" class="textarea textarea-sm" placeholder="e.g. less spicy"></textarea>
-                    </label>
-
-                    <div class="mt-3 flex items-center gap-3">
-                        <div class="join">
-                            <button type="button" class="btn btn-sm join-item" x-on:click="sheetQty = Math.max(1, sheetQty - 1)">−</button>
-                            <span class="btn btn-sm join-item no-animation pointer-events-none" x-text="sheetQty"></span>
-                            <button type="button" class="btn btn-sm join-item" x-on:click="sheetQty = sheetQty + 1">+</button>
-                        </div>
-                        <button type="button" class="btn btn-primary flex-1" x-on:click="addToCart()">Add to cart</button>
-                    </div>
-
-                    <div class="modal-action">
-                        <button type="button" class="btn btn-ghost btn-sm" x-on:click="closeSheet()">Cancel</button>
-                    </div>
-                </div>
+            <div class="mt-4 flex items-center justify-between">
+                <span class="text-sm opacity-60">Subtotal</span>
+                <span class="font-display text-xl text-primary" x-text="'₹' + cartTotal"></span>
             </div>
-        </template>
 
-        {{-- Sticky cart bar --}}
-        <div x-show="cartCount" class="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-2xl p-3">
-            <button type="button" class="btn btn-primary w-full justify-between shadow-lg" x-on:click="showCart = true">
-                <span><span x-text="cartCount"></span> in cart</span>
-                <span>View cart · ₹<span x-text="cartTotal"></span></span>
-            </button>
-        </div>
-
-        {{-- Cart --}}
-        <template x-if="showCart">
-            <div class="modal modal-open modal-bottom sm:modal-middle">
-                <div class="modal-box">
-                    <h3 class="font-medium">Your order</h3>
-                    <ul class="mt-3 flex flex-col gap-2">
-                        <template x-for="(line, index) in cart" :key="index">
-                            <li class="flex items-center justify-between gap-2">
-                                <span class="text-sm"><span x-text="line.qty"></span>× <span x-text="line.item.name"></span></span>
-                                <span class="flex items-center gap-2">
-                                    <span class="text-sm opacity-70" x-text="'₹' + linePrice(line).toFixed(2)"></span>
-                                    <button type="button" class="btn btn-ghost btn-xs text-error" x-on:click="removeLine(index)">✕</button>
-                                </span>
-                            </li>
-                        </template>
-                    </ul>
-                    <div class="mt-3 flex justify-between font-medium">
-                        <span>Subtotal</span>
-                        <span x-text="'₹' + cartTotal"></span>
-                    </div>
-                    <div class="modal-action">
-                        <button type="button" class="btn btn-ghost" x-on:click="showCart = false">Keep browsing</button>
-                        <button type="button" class="btn btn-primary" x-bind:disabled="placing" x-on:click="placeOrder()">
-                            <span x-show="!placing">Place order</span>
-                            <span x-show="placing" class="loading loading-spinner loading-sm"></span>
-                        </button>
-                    </div>
-                </div>
+            <div class="mt-5 flex gap-3">
+                <button type="button" class="btn btn-ghost flex-1 rounded-2xl" x-on:click="showCart = false">Keep browsing</button>
+                <button
+                    type="button"
+                    x-bind:disabled="placing"
+                    x-on:click="placeOrder()"
+                    class="flex flex-1 items-center justify-center rounded-2xl bg-primary px-5 py-3 font-semibold text-primary-content shadow-lg shadow-primary/25 transition active:scale-[0.98] disabled:opacity-60"
+                >
+                    <span x-show="!placing">Place order</span>
+                    <span x-show="placing" class="loading loading-spinner loading-sm"></span>
+                </button>
             </div>
-        </template>
+        </div>
     </div>
 </x-layouts.guest>
