@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\GeminiException;
+use App\Exceptions\GeminiRateLimitException;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * A thin client over the Gemini REST API (no SDK — Http client, so every call is
+ * fakeable). Always requests structured JSON via `response_schema` so the output
+ * parses deterministically, and surfaces token usage so callers can meter it.
+ *
+ * @phpstan-type GeminiResult array{data: array<string, mixed>, tokens_in: int, tokens_out: int, model: string}
+ */
+class GeminiService
+{
+    private const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+    /**
+     * Ask Gemini for JSON matching $schema. Returns the parsed data plus usage.
+     *
+     * @param  array<string, mixed>  $schema
+     * @return array{data: array<string, mixed>, tokens_in: int, tokens_out: int, model: string}
+     */
+    public function generateJson(string $prompt, array $schema, ?string $model = null): array
+    {
+        $model ??= (string) config('services.gemini.model', 'gemini-2.5-flash');
+
+        $response = Http::asJson()->post(
+            self::BASE."/{$model}:generateContent?key=".config('services.gemini.key'),
+            [
+                'contents' => [['parts' => [['text' => $prompt]]]],
+                'generationConfig' => [
+                    'response_mime_type' => 'application/json',
+                    'response_schema' => $schema,
+                ],
+            ],
+        );
+
+        if ($response->status() === 429) {
+            throw new GeminiRateLimitException('Gemini rate limit hit.');
+        }
+
+        if ($response->failed()) {
+            throw new GeminiException('Gemini request failed: '.$response->status());
+        }
+
+        $json = $response->json();
+        $text = data_get($json, 'candidates.0.content.parts.0.text');
+        $data = is_string($text) ? json_decode($text, true) : null;
+
+        if (! is_array($data)) {
+            throw new GeminiException('Gemini returned unparseable output.');
+        }
+
+        return [
+            'data' => $data,
+            'tokens_in' => (int) data_get($json, 'usageMetadata.promptTokenCount', 0),
+            'tokens_out' => (int) data_get($json, 'usageMetadata.candidatesTokenCount', 0),
+            'model' => $model,
+        ];
+    }
+}

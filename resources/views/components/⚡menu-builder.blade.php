@@ -1,7 +1,10 @@
 <?php
 
+use App\Actions\EnrichMenuItem;
+use App\Enums\AiFeature;
 use App\Enums\Station;
 use App\Events\MenuAvailabilityChanged;
+use App\Exceptions\AiCreditsExhaustedException;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use Illuminate\Validation\Rule;
@@ -238,6 +241,23 @@ new class extends Component
         unset($this->categories);
     }
 
+    /**
+     * Kick off an AI enrichment (nutrition / description) for one item. Credits
+     * are checked before dispatch; an exhausted plan surfaces an upgrade message.
+     */
+    public function enrich(int $id, string $feature, EnrichMenuItem $action): void
+    {
+        $item = MenuItem::findOrFail($id);
+        $this->authorize('update', $item);
+
+        try {
+            $action->handle($item, AiFeature::from($feature));
+            session()->flash('ai_status', '✨ Generating — the value will appear shortly.');
+        } catch (AiCreditsExhaustedException $e) {
+            $this->addError('ai', $e->getMessage());
+        }
+    }
+
     public function addVariant(): void
     {
         $this->variants[] = ['name' => '', 'price_delta' => '0'];
@@ -262,6 +282,16 @@ new class extends Component
 }; ?>
 
 <div class="flex flex-col gap-4">
+    @if (session('ai_status'))
+        <div class="alert alert-info py-2 text-sm">{{ session('ai_status') }}</div>
+    @endif
+    @error('ai')
+        <div class="alert alert-warning py-2 text-sm">
+            <span>{{ $message }}</span>
+            <a href="{{ route('billing') }}" class="btn btn-xs">Upgrade</a>
+        </div>
+    @enderror
+
     <div class="flex items-center justify-between">
         <h2 class="font-display text-lg">Menu</h2>
         <button wire:click="newCategory" class="btn btn-primary btn-sm">Add category</button>
@@ -301,6 +331,13 @@ new class extends Component
                                                 class="btn btn-xs {{ $item->is_available ? 'btn-success' : 'btn-error' }}">
                                                 {{ $item->is_available ? 'Available' : 'Sold out' }}
                                             </button>
+                                            <button wire:click="enrich({{ $item->id }}, 'estimate_nutrition')"
+                                                class="btn btn-ghost btn-xs" title="AI: estimate calories">
+                                                <span wire:loading.remove wire:target="enrich({{ $item->id }}, 'estimate_nutrition')">✨ kcal</span>
+                                                <span wire:loading wire:target="enrich({{ $item->id }}, 'estimate_nutrition')" class="loading loading-spinner loading-xs"></span>
+                                            </button>
+                                            <button wire:click="enrich({{ $item->id }}, 'generate_description')"
+                                                class="btn btn-ghost btn-xs" title="AI: write a description">✨ desc</button>
                                             <button wire:click="editItem({{ $item->id }})" class="btn btn-ghost btn-xs">Edit</button>
                                             <button wire:click="deleteItem({{ $item->id }})" class="btn btn-ghost btn-xs text-error">✕</button>
                                         </td>

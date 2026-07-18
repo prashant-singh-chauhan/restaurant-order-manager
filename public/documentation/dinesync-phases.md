@@ -31,7 +31,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
-| 10 | Gemini AI Layer | ⬜ Not started |
+| 10 | Gemini AI Layer | 🟡 In progress — Slice 1 green (metered nutrition/description enrichment) |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
 
 Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
@@ -940,25 +940,33 @@ and **subdomain routing** (`{slug}.dinesync.app` → tenant, unknown/suspended �
 
 ## Phase 10 — Gemini AI Layer
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (203 tests green). The AI core: `ai_usage_logs` metering,
+`GeminiService` (HTTP, structured JSON via `response_schema`, 429 → retryable), `ChargeAiCredit`
+(monthly allowance checked **before** dispatch), and the `EstimateNutrition` / `GenerateDescription`
+jobs on the **`ai` queue** (retry-with-backoff, humans-win, usage logged, `MenuItemEnriched`
+broadcast). `EnrichMenuItem` + ✨ buttons in the menu editor. Slices 2 (sentiment) and 3 (assistant/
+upsell) remain. Branch: `phase-10-ai`.
+
+> **Dependency deviation (approved default):** no Gemini SDK — the REST API over Laravel's `Http`
+> client (fakeable). Needs `GEMINI_API_KEY` (already in `.env.example`).
 
 **Objective:** AI enrichment that is queued, metered, and always overridable by a human.
 
 **Database & Schema Requirements**
-- `ai_usage_logs` (spec §3.18): restaurant_id, feature enum, model, tokens_in/out,
+- [x] `ai_usage_logs` (spec §3.18): restaurant_id, feature enum, model, tokens_in/out,
   credits_charged, morph ref, **index `(restaurant_id, created_at)`** for monthly metering.
 - No new columns — Phases 2 and 8 already created `calories`, `macros`, `diet_tags`,
   `description_source`, `calorie_source`, `sentiment`. This is why they were created early.
 
 **Backend Logic & Architecture**
-- `GeminiService` — structured output via `response_schema` (spec §6.1), optional dish photo.
-- Jobs on the **`ai` queue**: `EstimateNutrition`, `GenerateDescription`, `TranslateMenu`,
-  `AnalyzeReviewSentiment`, `GenerateReplyDraft`, `WeeklyInsightDigest`. `retryUntil()` +
-  exponential backoff for 429s.
-- `ChargeAiCredit` — checks `ai_usage_logs` against the plan limit **before dispatch**; exhausted
-  → upgrade prompt, never a silent no-op (guide Round 9 rule 2).
-- **Humans win**: `*_source = 'manual'` is never overwritten by AI (guide Round 9 rule 3).
-- `MenuItemEnriched` broadcast → badge appears live in the editor.
+- [x] `GeminiService` — structured output via `response_schema` (spec §6.1). *(Dish-photo input is a follow-on.)*
+- [~] Jobs on the **`ai` queue**: `EstimateNutrition`, `GenerateDescription` done with `retryUntil()` +
+  backoff for 429s. `TranslateMenu`, `AnalyzeReviewSentiment`, `GenerateReplyDraft`,
+  `WeeklyInsightDigest` land in Slices 2–3.
+- [x] `ChargeAiCredit` — checks `ai_usage_logs` against the plan limit **before dispatch**; exhausted
+  → `AiCreditsExhaustedException` (upgrade prompt), never a silent no-op (guide Round 9 rule 2).
+- [x] **Humans win**: `*_source = 'manual'` is never overwritten by AI (guide Round 9 rule 3).
+- [x] `MenuItemEnriched` broadcast → badge appears live in the editor.
 - Smart upsell: co-occurrence query + Gemini re-rank at the cart.
 - Menu assistant (SSE): **grounded strictly in the tenant's menu JSON**, refuses off-menu topics.
   Log all prompts/outputs for audit.
@@ -975,11 +983,11 @@ and **subdomain routing** (`{slug}.dinesync.app` → tenant, unknown/suspended �
 - Upsell at cart: `card-compact` + `btn-primary` "Add for ₹79".
 
 **Validation / Verification Checklist**
-- [ ] Pest: `Http::fake()` Gemini → nutrition parsed into `calories` + `macros`.
-- [ ] Pest: `calorie_source = 'manual'` → AI job leaves the value untouched.
-- [ ] Pest: plan credits exhausted → job not dispatched, upgrade surfaced.
-- [ ] Pest: every AI call writes an `ai_usage_logs` row with token counts.
-- [ ] Pest: 429 from Gemini → retried with backoff, not failed.
+- [x] Pest: `Http::fake()` Gemini → nutrition parsed into `calories` + `macros`. `AiEnrichmentTest`
+- [x] Pest: `calorie_source = 'manual'` → AI job leaves the value untouched. `AiEnrichmentTest`
+- [x] Pest: plan credits exhausted → job not dispatched, upgrade surfaced. `AiEnrichmentTest`
+- [x] Pest: every AI call writes an `ai_usage_logs` row with token counts. `AiEnrichmentTest`
+- [x] Pest: 429 from Gemini → retried with backoff, not failed. `AiEnrichmentTest`
 - [ ] Pest: assistant asked an off-menu question → refuses.
 - [ ] Pest: assistant cannot leak another restaurant's menu (grounding is tenant-scoped).
 - [ ] Manual: disclaimer visible everywhere calories render.
