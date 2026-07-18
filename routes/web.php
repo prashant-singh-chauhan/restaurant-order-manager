@@ -126,6 +126,7 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
     Route::view('/menu', 'menu')->middleware('role:owner')->name('menu');
     Route::view('/coupons', 'coupons')->middleware('role:owner')->name('coupons');
     Route::view('/reviews', 'reviews')->middleware('role:owner')->name('reviews');
+    Route::view('/analytics', 'analytics')->middleware('role:owner')->name('analytics');
     Route::view('/outlets', 'outlets')->middleware('role:owner')->name('outlets');
     Route::view('/staff', 'staff')->middleware('role:owner')->name('staff');
 

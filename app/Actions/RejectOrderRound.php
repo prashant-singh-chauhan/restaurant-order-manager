@@ -7,6 +7,7 @@ use App\Enums\OrderStatus;
 use App\Events\OrderRoundRejected;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +24,8 @@ class RejectOrderRound
             throw ValidationException::withMessages(['order' => __('This round has already been actioned.')]);
         }
 
+        $order->loadMissing('items.menuItem');
+
         DB::transaction(function () use ($order, $staff, $reason) {
             $order->update(['status' => OrderStatus::Rejected]);
             $order->items()->update([
@@ -31,6 +34,13 @@ class RejectOrderRound
                 'voided_at' => now(),
                 'void_reason' => $reason,
             ]);
+
+            // Put any drawn-down stock back — the round never happened.
+            foreach ($order->items as $item) {
+                if ($item->menuItem !== null) {
+                    app(StockService::class)->restore($item->menuItem, $item->qty);
+                }
+            }
         });
 
         OrderRoundRejected::dispatch($order, $reason);

@@ -32,7 +32,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ✅ Complete — 198 tests green (limits, subscriptions, console, impersonation, subdomains; Stripe deferred) |
 | 10 | Gemini AI Layer | ✅ Complete — 213 tests green (enrichment, sentiment, grounded assistant, upsell) |
-| 11 | Loyalty, Analytics & Hardening | 🟡 In progress — Slice 1 green (loyalty ledger, earn/redeem, tiers) |
+| 11 | Loyalty, Analytics & Hardening | 🟡 In progress — Slices 1–2 green (loyalty, stock auto-sold-out, analytics) |
 
 Legend: ⬜ Not started · 🟡 In progress · ✅ Complete · ⛔ Blocked (note the blocker inline)
 
@@ -1004,11 +1004,11 @@ and the **"AI-estimated" calorie disclaimer**. Branch: `phase-10-ai`.
 
 ## Phase 11 — Loyalty, Engagement, Analytics & Production Hardening
 
-**Status:** 🟡 In progress — **Slice 1 done** (243 tests green). Loyalty core: `loyalty_accounts` +
-`loyalty_transactions` signed ledger, `LoyaltyService` (earn on settlement, redeem-never-negative,
-balance_after under a row lock, tier from lifetime points), wired into `SettleInvoiceAction`
-(loyalty-plan + guest-phone gated, idempotent per invoice). Slices 2 (stock + analytics) and 3
-(privacy + hardening) remain. Branch: `phase-11-loyalty`.
+**Status:** 🟡 In progress — **Slices 1–2 done** (248 tests green). Slice 1: loyalty core (signed
+ledger, earn-on-settlement, redeem-never-negative, tiers). Slice 2: **stock auto-sold-out**
+(`StockService` draws down `stock_count` on order, flips `is_available`+broadcasts at zero, restores
+on reject) and the owner **analytics** dashboard (revenue, AOV, table turnover, peak-hour shape,
+top/dead dishes over a date range). Slice 3 (privacy + hardening) remains. Branch: `phase-11-loyalty`.
 
 **Objective:** Retention features, owner intelligence, and a deployment that survives a Saturday
 night service.
@@ -1024,9 +1024,9 @@ night service.
   *(Phone/OTP login + birthday rewards are follow-ons.)*
 - Gamification: post-payment scratch card, streaks.
 - WhatsApp Business API: bill delivery, order-ready alerts, win-back campaigns (plan-gated).
-- Analytics: revenue, AOV, table turnover, peak-hour heatmap, top/dead dishes, multi-outlet roll-up.
-- Exports: Excel/CSV/PDF. Bulk menu import (deferred from Phase 2).
-- Auto sold-out at `stock_count = 0`.
+- [x] Analytics: revenue, AOV, table turnover, peak-hour shape, top/dead dishes over a date range
+  (`AnalyticsService` + owner dashboard). *(Multi-outlet roll-up + Excel/CSV/PDF exports are follow-ons.)*
+- [x] Auto sold-out at `stock_count = 0` (`StockService`, draws down on order, restores on reject).
 - Voice ordering (Web Speech → Gemini intent) as an **accessibility** option.
 - **Deployment (guide Round 10):** Supervisor for `reverb` + `horizon`, nginx WS proxy on `/app/`,
   **verify the crontab line is uncommented** — session expiry, reconciliation, and the weekly
@@ -1045,7 +1045,7 @@ night service.
 - [x] Pest: points earned on settlement; `balance_after` correct across a transaction chain. `LoyaltyTest`
 - [x] Pest: redemption cannot drive a balance negative. `LoyaltyTest`
 - [x] Pest: tier promotion at the threshold. `LoyaltyTest`
-- [ ] Pest: `stock_count` 1 → 0 flips `is_available` and broadcasts.
+- [x] Pest: `stock_count` 1 → 0 flips `is_available` and broadcasts. `StockAnalyticsTest`
 - [ ] Pest: GDPR/DPDP export returns all guest data; delete anonymises but preserves invoices
       (financial records must survive a deletion request).
 - [ ] Manual: `supervisorctl status` → reverb + horizon running; kill each → auto-restart.

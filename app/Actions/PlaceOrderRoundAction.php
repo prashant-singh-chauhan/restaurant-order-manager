@@ -11,6 +11,7 @@ use App\Models\ItemVariant;
 use App\Models\MenuItem;
 use App\Models\Order;
 use App\Models\TableSession;
+use App\Services\StockService;
 use App\Services\SubscriptionGate;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -144,6 +145,9 @@ class PlaceOrderRoundAction
                         'status' => OrderItemStatus::Placed,
                         'station' => $menuItem->category->station->value,
                     ]);
+
+                    // Draw down countable stock — auto sold-out at zero (no-op if untracked).
+                    app(StockService::class)->consume($menuItem, $qty);
                 }
 
                 $order->update(['subtotal' => $subtotal]);
