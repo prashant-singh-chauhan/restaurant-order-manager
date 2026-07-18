@@ -2,9 +2,11 @@
 
 use App\Actions\EnrichMenuItem;
 use App\Enums\AiFeature;
+use App\Enums\ContentSource;
 use App\Enums\Station;
 use App\Events\MenuAvailabilityChanged;
 use App\Exceptions\AiCreditsExhaustedException;
+use App\Exceptions\GeminiException;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use Illuminate\Validation\Rule;
@@ -46,6 +48,9 @@ new class extends Component
     public bool $itemVeg = false;
 
     public bool $itemAvailable = true;
+
+    /** Display-only: the AI-estimated calories of the item being edited. */
+    public ?int $editingCalories = null;
 
     public string $localeTab = 'en';
 
@@ -129,7 +134,7 @@ new class extends Component
         $this->authorize('create', MenuItem::class);
         $this->reset([
             'editingItemId', 'itemNameEn', 'itemNameHi', 'itemDescEn', 'itemDescHi',
-            'itemVeg', 'variants', 'addons',
+            'itemVeg', 'variants', 'addons', 'editingCalories',
         ]);
         $this->itemPrice = '0';
         $this->itemAvailable = true;
@@ -152,6 +157,7 @@ new class extends Component
         $this->itemPrice = (string) $item->price;
         $this->itemVeg = $item->veg_flag;
         $this->itemAvailable = $item->is_available;
+        $this->editingCalories = $item->calories;
         $this->variants = $item->variants->map(fn ($v) => [
             'name' => $v->name, 'price_delta' => (string) $v->price_delta,
         ])->all();
@@ -189,6 +195,12 @@ new class extends Component
             'veg_flag' => $this->itemVeg,
             'is_available' => $this->itemAvailable,
         ];
+
+        // Saving a description through the form is a human authoring it — mark it
+        // Manual so a later AI job never overwrites it (guide Round 9 rule 3).
+        if ($description !== []) {
+            $attributes['description_source'] = ContentSource::Manual;
+        }
 
         if ($this->editingItemId) {
             $item = MenuItem::findOrFail($this->editingItemId);
@@ -256,7 +268,36 @@ new class extends Component
             session()->flash('ai_status', '✨ Updated with AI.');
         } catch (AiCreditsExhaustedException $e) {
             $this->addError('ai', $e->getMessage());
-        } catch (\App\Exceptions\GeminiException $e) {
+        } catch (GeminiException $e) {
+            $this->addError('ai', __('AI is unavailable right now — check the Gemini API key.'));
+        }
+    }
+
+    /**
+     * Generate description / nutrition for the item open in the edit modal, then
+     * pull the fresh values back into the form so the owner sees them at once.
+     */
+    public function enrichEditing(string $feature, EnrichMenuItem $action): void
+    {
+        if (! $this->editingItemId) {
+            return;
+        }
+
+        $item = MenuItem::findOrFail($this->editingItemId);
+        $this->authorize('update', $item);
+
+        try {
+            $action->handle($item, AiFeature::from($feature));
+
+            $fresh = $item->fresh();
+            $this->itemDescEn = $fresh->description['en'] ?? $this->itemDescEn;
+            $this->itemDescHi = $fresh->description['hi'] ?? $this->itemDescHi;
+            $this->editingCalories = $fresh->calories;
+
+            unset($this->categories);
+        } catch (AiCreditsExhaustedException $e) {
+            $this->addError('ai', $e->getMessage());
+        } catch (GeminiException $e) {
             $this->addError('ai', __('AI is unavailable right now — check the Gemini API key.'));
         }
     }
@@ -487,8 +528,30 @@ new class extends Component
                         @endforeach
                     </div>
 
-                    {{-- Phase 10 AI slot --}}
-                    <div class="text-xs opacity-40">✨ Generate description &amp; nutrition — Phase 10</div>
+                    {{-- AI assist --}}
+                    @if ($editingItemId)
+                        <div class="rounded-box border border-primary/20 bg-primary/5 p-3">
+                            <div class="mb-2 flex items-center justify-between">
+                                <span class="text-sm font-medium text-primary">✨ AI assist</span>
+                                @if ($editingCalories)
+                                    <span class="badge badge-ghost badge-sm" title="AI-estimated · approximate values">{{ $editingCalories }} kcal</span>
+                                @endif
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" wire:click="enrichEditing('generate_description')" class="btn btn-secondary btn-sm">
+                                    <span wire:loading.remove wire:target="enrichEditing('generate_description')">Generate description</span>
+                                    <span wire:loading wire:target="enrichEditing('generate_description')" class="loading loading-spinner loading-xs"></span>
+                                </button>
+                                <button type="button" wire:click="enrichEditing('estimate_nutrition')" class="btn btn-secondary btn-sm">
+                                    <span wire:loading.remove wire:target="enrichEditing('estimate_nutrition')">Estimate calories</span>
+                                    <span wire:loading wire:target="enrichEditing('estimate_nutrition')" class="loading loading-spinner loading-xs"></span>
+                                </button>
+                            </div>
+                            @error('ai')<div class="mt-2 text-xs text-error">{{ $message }}</div>@enderror
+                        </div>
+                    @else
+                        <p class="text-xs opacity-40">✨ Save the item first, then generate its description &amp; nutrition with AI.</p>
+                    @endif
                 </div>
 
                 <div class="modal-action">

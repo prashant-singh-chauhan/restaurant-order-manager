@@ -109,6 +109,34 @@ it('populates the value in the editor when the owner clicks generate', function 
     expect($item->fresh()->calories)->toBe(380);
 });
 
+it('generates from the edit modal and pulls the value into the form', function () {
+    $this->seed(RoleSeeder::class);
+    $item = aiItem();
+    fakeGemini(['description' => 'Creamy, rich and mildly spiced.']);
+    $owner = User::factory()->forRestaurant($item->restaurant)->role('owner')->create();
+
+    Livewire::actingAs($owner)->test('menu-builder')
+        ->call('editItem', $item->id)
+        ->call('enrichEditing', 'generate_description')
+        ->assertHasNoErrors()
+        ->assertSet('itemDescEn', 'Creamy, rich and mildly spiced.');
+
+    expect($item->fresh()->description['en'])->toBe('Creamy, rich and mildly spiced.');
+});
+
+it('marks a form-saved description as human-authored so AI will not overwrite it', function () {
+    $this->seed(RoleSeeder::class);
+    $item = aiItem();
+    $owner = User::factory()->forRestaurant($item->restaurant)->role('owner')->create();
+
+    Livewire::actingAs($owner)->test('menu-builder')
+        ->call('editItem', $item->id)
+        ->set('itemDescEn', 'Chef-written description')
+        ->call('saveItem');
+
+    expect($item->fresh()->description_source)->toBe(ContentSource::Manual);
+});
+
 it('retries a 429 rather than failing', function () {
     $item = aiItem();
     Http::fake(['generativelanguage.googleapis.com/*' => Http::response([], 429)]);
