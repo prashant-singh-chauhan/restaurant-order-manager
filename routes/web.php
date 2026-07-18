@@ -64,11 +64,17 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
         ->middleware('throttle:10,1')
         ->name('billing.items.void');
 
+    Route::middleware('role:owner|receptionist')->group(function () {
+        Route::get('/billing/{invoice}/pdf', [BillingController::class, 'pdf'])->name('billing.pdf');
+        Route::get('/billing/{invoice}/thermal', [BillingController::class, 'thermal'])->name('billing.thermal');
+    });
+
     Route::view('/onboarding', 'onboarding')->middleware('role:owner')->name('onboarding');
     Route::view('/menu', 'menu')->middleware('role:owner')->name('menu');
 
     Route::middleware('role:owner')->group(function () {
         Route::view('/tables', 'tables')->name('tables');
+        Route::get('/reports/z', [BillingController::class, 'zReport'])->name('reports.z');
         Route::post('/tables/bulk', [TableController::class, 'bulkStore'])->name('tables.bulk');
         Route::get('/tables/qr-sheet.pdf', [TableQrController::class, 'sheet'])->name('tables.qr.sheet');
         Route::get('/tables/{table}/qr.svg', [TableQrController::class, 'svg'])->name('tables.qr.svg');

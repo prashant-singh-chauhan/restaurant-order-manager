@@ -11,6 +11,7 @@
 @role('owner')
     <li><a href="{{ route('menu') }}" @class(['active' => request()->routeIs('menu')])>Menu</a></li>
     <li><a href="{{ route('tables') }}" @class(['active' => request()->routeIs('tables')])>Tables</a></li>
+    <li><a href="{{ route('reports.z') }}" @class(['active' => request()->routeIs('reports.z')])>Z-Report</a></li>
 @endrole
 
 @hasanyrole('owner|super-admin')

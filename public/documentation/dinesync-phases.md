@@ -27,7 +27,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
-| 6 | Billing & Invoices | 🟡 In progress — Slices 1–2 green (tax, numbering, settle, void, Z-report) |
+| 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
 | 7 | Payments | ⬜ Not started |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
@@ -689,7 +689,7 @@ the amber "Reconnecting…" connection bar, the sound-unlock button + bell audio
 
 ## Phase 6 — Billing & Invoices
 
-**Status:** 🟡 In progress — **Slice 1 done** (128 tests green). `TaxMode`/`InvoiceStatus`/`PaymentMode`
+**Status:** ✅ Complete — every automated checklist box green, **136 tests**. Slice 1: `TaxMode`/`InvoiceStatus`/`PaymentMode`
 enums; `restaurant.tax_mode` cast. **`TaxCalculator`** (CGST/SGST split per `settings.gst_rate` default 5%,
 cash rounding, `none` → 0) folded into **`TableSession::computeTotals` — now the one engine returning
 subtotal/discount/service_charge/tax/tax_breakup/rounding/total** (guest, reception, invoice all read it).
@@ -700,7 +700,10 @@ non-open tab). Slice 2 (132 tests green): `SettleInvoiceAction` (mark paid → c
 `ManagerPin::verify` + `VoidOrderItemAction` (manager-PIN gated void → `activity_logs`) via
 `POST /billing/items/{item}/void`, and `ZReportService` (paid sales by mode, tax, voids). Demo managers
 seeded with PINs (owner 9999, receptionist 8888). **Manager discount deferred** (Phase 8 coupons fill the
-discount field). **Slice 3** (billing UI + 80mm thermal + invoice PDF) remains. Branch: `phase-6-billing`.
+discount field). Slice 3 (136 tests green): reception **bill/settle** flow (openBill → invoice → Cash/Card/UPI
+settle → session closed, table freed), **invoice PDF** (dompdf, reads the invoice = computeTotals) via
+`billing.pdf`, the **80mm thermal** print view (`billing.thermal`), and the owner **Z-report** screen.
+Branch: `phase-6-billing`. *(Physical thermal print is the pending browser pass.)*
 
 **Objective:** A legally correct, sequentially numbered GST invoice — printed on 80mm thermal,
 PDF'd, and reconciled against the same totals the guest saw.
@@ -738,14 +741,16 @@ PDF'd, and reconciled against the same totals the guest saw.
       under `Invoice::nextNumber` (`invoice_counters` + `lockForUpdate`, never max()+1). True 50-way
       concurrency can't be simulated on SQLite; the guarantee is the row lock.
 - [x] Pest: numbering resets per fiscal year, scoped per restaurant (independent counters; `travelTo` next FY → 0001).
-- [~] Pest: `computeTotals()` output === invoice totals (one engine). `BillingTest`. The PDF reader is Slice 3.
+- [x] Pest: `computeTotals()` === invoice totals === PDF totals (one engine, three readers). `BillingTest`
+      (computeTotals == invoice) + `BillingUiTest` (the `pdf.invoice` view renders the invoice's total + CGST).
 - [x] Pest: GST breakup correct for `tax_mode=gst` (CGST/SGST split); `none` yields zero tax. `TaxCalculator`.
 - [x] Pest: a session already invoiced cannot be invoiced twice (fast-path + `session_id` UNIQUE).
 - [x] Pest: new round after `bill_requested` → rejected (`PlaceOrderRoundAction` isOpen guard; `RequestBillAction`).
 - [x] Pest: void without manager PIN → 403; with PIN → `activity_logs` row written. `tests/Feature/BillingSettleTest.php`
       (`ManagerPin::verify` + `VoidOrderItemAction`; `POST /billing/items/{item}/void`). Also: settle closes the
       session + frees the table; Z-report aggregates paid sales by mode (`SettleInvoiceAction`, `ZReportService`).
-- [ ] Manual: print to an 80mm thermal — GST breakup, sequential number, legible.
+- [~] Manual: print to an 80mm thermal — GST breakup, sequential number, legible. **Built:** `billing.thermal`
+      (80mm `@page`, monospace, black-on-white, no daisyUI) auto-prints; the physical print is the browser pass.
 
 ---
 

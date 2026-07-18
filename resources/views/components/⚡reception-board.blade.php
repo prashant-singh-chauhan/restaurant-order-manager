@@ -2,10 +2,15 @@
 
 use App\Actions\AcceptOrderRound;
 use App\Actions\AcknowledgeServiceRequest;
+use App\Actions\GenerateInvoiceAction;
 use App\Actions\RejectOrderRound;
+use App\Actions\RequestBillAction;
+use App\Actions\SettleInvoiceAction;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMode;
 use App\Enums\ServiceRequestStatus;
 use App\Enums\SessionStatus;
+use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\ServiceRequest;
 use App\Models\TableSession;
@@ -14,6 +19,8 @@ use Livewire\Component;
 
 new class extends Component
 {
+    public ?int $billInvoiceId = null;
+
     /**
      * Refresh instantly on any reception broadcast (latency); wire:poll is the
      * truth source that keeps the board correct if the socket drops.
@@ -68,6 +75,36 @@ new class extends Component
     {
         $action->handle(ServiceRequest::findOrFail($requestId), auth()->user());
         unset($this->serviceRequests);
+    }
+
+    /**
+     * Request the bill (if still open) and generate the invoice, then show it.
+     */
+    public function openBill(int $sessionId, RequestBillAction $requestBill, GenerateInvoiceAction $generate): void
+    {
+        $session = TableSession::findOrFail($sessionId);
+
+        if ($session->status === SessionStatus::Open) {
+            $requestBill->handle($session);
+        }
+
+        $this->billInvoiceId = $generate->handle($session)->id;
+        unset($this->sessions);
+    }
+
+    #[Computed]
+    public function billInvoice(): ?Invoice
+    {
+        return $this->billInvoiceId
+            ? Invoice::with('session.table')->find($this->billInvoiceId)
+            : null;
+    }
+
+    public function settle(string $mode, SettleInvoiceAction $settle): void
+    {
+        $settle->handle(Invoice::findOrFail($this->billInvoiceId), PaymentMode::from($mode), auth()->user());
+        $this->billInvoiceId = null;
+        unset($this->sessions);
     }
 
     public function statusRing(TableSession $session): string
@@ -127,10 +164,56 @@ new class extends Component
                         <span class="text-sm opacity-60">Total</span>
                         <span class="font-medium text-primary">₹{{ $session->computeTotals()['total'] }}</span>
                     </div>
+
+                    <button wire:click="openBill({{ $session->id }})" class="btn btn-primary btn-sm btn-block">Bill</button>
                 </div>
             </div>
         @empty
             <div class="rounded-box col-span-full bg-base-200 p-10 text-center opacity-60">No open tables.</div>
         @endforelse
     </div>
+
+    {{-- Bill / settlement modal --}}
+    @if ($this->billInvoice)
+        <div class="modal modal-open">
+            <div class="modal-box">
+                <h3 class="font-display text-lg">Bill — {{ $this->billInvoice->session->table->name }}</h3>
+                <div class="mt-1 text-xs opacity-60">{{ $this->billInvoice->invoice_no }}</div>
+
+                <div class="mt-4 space-y-1 text-sm">
+                    <div class="flex justify-between"><span class="opacity-60">Subtotal</span><span>₹{{ $this->billInvoice->subtotal }}</span></div>
+                    @if ((float) $this->billInvoice->service_charge > 0)
+                        <div class="flex justify-between"><span class="opacity-60">Service charge</span><span>₹{{ $this->billInvoice->service_charge }}</span></div>
+                    @endif
+                    @if (! empty($this->billInvoice->tax_breakup))
+                        <div class="flex justify-between"><span class="opacity-60">CGST</span><span>₹{{ $this->billInvoice->tax_breakup['cgst'] }}</span></div>
+                        <div class="flex justify-between"><span class="opacity-60">SGST</span><span>₹{{ $this->billInvoice->tax_breakup['sgst'] }}</span></div>
+                    @endif
+                    @if ((float) $this->billInvoice->rounding != 0)
+                        <div class="flex justify-between"><span class="opacity-60">Rounding</span><span>₹{{ $this->billInvoice->rounding }}</span></div>
+                    @endif
+                    <div class="flex justify-between border-t border-white/5 pt-1 font-semibold text-primary"><span>Total</span><span>₹{{ $this->billInvoice->total }}</span></div>
+                </div>
+
+                @if ($this->billInvoice->status === \App\Enums\InvoiceStatus::Paid)
+                    <div class="alert alert-success mt-4">Paid · {{ $this->billInvoice->payment_mode?->value }}</div>
+                @else
+                    <div class="mt-4">
+                        <div class="mb-2 text-sm opacity-70">Settle with</div>
+                        <div class="join w-full">
+                            <button wire:click="settle('cash')" class="btn btn-primary join-item flex-1">Cash</button>
+                            <button wire:click="settle('card')" class="btn btn-primary join-item flex-1">Card</button>
+                            <button wire:click="settle('upi')" class="btn btn-primary join-item flex-1">UPI</button>
+                        </div>
+                    </div>
+                @endif
+
+                <div class="modal-action">
+                    <a href="{{ route('billing.thermal', $this->billInvoice) }}" target="_blank" class="btn btn-outline btn-sm">Print</a>
+                    <a href="{{ route('billing.pdf', $this->billInvoice) }}" class="btn btn-outline btn-sm">PDF</a>
+                    <button wire:click="$set('billInvoiceId', null)" class="btn btn-ghost btn-sm">Close</button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
