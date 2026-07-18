@@ -15,10 +15,10 @@
     <li><a href="{{ route('reports.z') }}" @class(['active' => request()->routeIs('reports.z')])>Z-Report</a></li>
 @endrole
 
-@hasanyrole('owner|super-admin')
-    <li><a class="pointer-events-none opacity-50">Outlets <span class="badge badge-ghost badge-sm">Phase 1+</span></a></li>
-    <li><a class="pointer-events-none opacity-50">Staff <span class="badge badge-ghost badge-sm">Phase 1+</span></a></li>
-@endhasanyrole
+@role('owner')
+    <li><a href="{{ route('outlets') }}" @class(['active' => request()->routeIs('outlets')])>Outlets</a></li>
+    <li><a href="{{ route('staff') }}" @class(['active' => request()->routeIs('staff')])>Staff</a></li>
+@endrole
 
 @role('receptionist')
     <li>
