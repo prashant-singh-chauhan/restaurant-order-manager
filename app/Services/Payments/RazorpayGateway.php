@@ -57,6 +57,14 @@ class RazorpayGateway implements PaymentGateway
             ->json();
     }
 
+    public function fetchPaymentsForOrder(string $orderId): array
+    {
+        return Http::withBasicAuth($this->key, $this->secret)
+            ->get(self::BASE.'/orders/'.$orderId.'/payments')
+            ->throw()
+            ->json('items', []);
+    }
+
     public function refund(string $paymentId, string $amount): void
     {
         Http::withBasicAuth($this->key, $this->secret)

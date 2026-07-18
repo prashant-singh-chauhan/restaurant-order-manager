@@ -32,6 +32,14 @@ interface PaymentGateway
     public function fetchPayment(string $paymentId): array;
 
     /**
+     * Fetch every payment recorded against a gateway order. The reconciliation
+     * sweep walks these to recover captures whose webhook was lost.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function fetchPaymentsForOrder(string $orderId): array;
+
+    /**
      * Refund a captured payment (full amount). Used when an online capture lands
      * on an invoice already settled in cash — the loser of the race is made whole.
      */

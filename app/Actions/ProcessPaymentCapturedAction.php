@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\Log;
  * the invoice. Three outcomes, one winner:
  *
  *  - replay  — this payment id is already banked (UNIQUE(gateway, gateway_ref)); no-op.
- *  - settled — the invoice was unpaid; we settle it online and fire PaymentSucceeded.
+ *  - settled — the captures now cover the total; we settle the invoice and fire PaymentSucceeded.
+ *  - partial — a split share landed but the total isn't covered yet; the invoice
+ *              moves to PendingPayment and the tab stays open for the rest.
  *  - refund  — the invoice was already settled (in cash) before the capture landed;
  *              the double-pay is refunded so the guest is never charged twice.
  *
@@ -68,9 +70,21 @@ class ProcessPaymentCapturedAction
                 return ['payment' => $payment, 'decision' => 'refund'];
             }
 
-            app(SettleInvoiceAction::class)->handle($invoice, PaymentMode::Upi);
+            $captured = Payment::withoutGlobalScopes()
+                ->where('invoice_id', $invoice->id)
+                ->where('status', PaymentStatus::Captured->value)
+                ->sum('amount');
 
-            return ['payment' => $payment, 'decision' => 'settled'];
+            if (bccomp((string) $captured, (string) $invoice->total, 2) >= 0) {
+                app(SettleInvoiceAction::class)->handle($invoice, PaymentMode::Upi);
+
+                return ['payment' => $payment, 'decision' => 'settled'];
+            }
+
+            // A split share landed but the bill isn't covered yet — keep the tab open.
+            $invoice->update(['status' => InvoiceStatus::PendingPayment]);
+
+            return ['payment' => $payment, 'decision' => 'partial'];
         });
 
         return $this->finalise($result['payment'], $result['decision']);

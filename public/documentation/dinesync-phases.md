@@ -28,7 +28,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
-| 7 | Payments | 🟡 In progress — Slice 1 green (webhook idempotency, HMAC, cash-vs-online race) |
+| 7 | Payments | 🟡 In progress — Slices 1–2 green (webhooks, race, reconciliation, split, reopen) |
 | 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
 | 10 | Gemini AI Layer | ⬜ Not started |
@@ -756,11 +756,13 @@ PDF'd, and reconciled against the same totals the guest saw.
 
 ## Phase 7 — Payments
 
-**Status:** 🟡 In progress — **Slice 1 done** (141 tests green). The payment core:
+**Status:** 🟡 In progress — **Slices 1–2 done** (151 tests green). Slice 1: the payment core —
 `payments` + `webhook_events` schema, HTTP-based Razorpay driver behind a `PaymentGateway`
 contract, `PrepareBillAction`, the HMAC-verified idempotent webhook, and the cash-vs-online
-race decided under a row lock. Slices 2 (reconciliation, split bill, reopen) and 3 (guest pay
-UI) remain. Branch: `phase-7-payments`.
+race decided under a row lock. Slice 2: `ReconcilePayments` sweep for lost webhooks,
+`SplitBillCalculator` + partial-payment (`PendingPayment`) settlement, and `ReopenBillAction`
+(releases the invoice number to stay gapless). Slice 3 (guest pay UI + reception refund) remains.
+Branch: `phase-7-payments`.
 
 > **Dependency deviation (approved default):** the roadmap called for `razorpay/razorpay` +
 > `stripe/stripe-php`. We ship **no SDK** instead — Razorpay's plain REST API over Laravel's
@@ -783,9 +785,13 @@ UI) remain. Branch: `phase-7-payments`.
   queues the settlement (`ProcessGatewayWebhook` → `ProcessPaymentCapturedAction`) so it answers <2s.
 - [x] `SettleInvoice` — `lockForUpdate()` on the invoice; cash-vs-online race → one winner, loser
   auto-refunds (guide Round 7.4). Refund is issued *after* commit — never across a row lock.
-- [ ] `ReconcilePayments` scheduled job — 2-min sweep against the gateway fetch API for lost webhooks. *(Slice 2)*
-- [ ] Split bill: equal / by-item / custom. *(Slice 2)*
-- [ ] Reopen flow: voids the gateway order, re-runs `PrepareBill`. *(Slice 2)*
+- [x] `ReconcilePayments` scheduled job — 2-min sweep (`withoutOverlapping`) over recent orders,
+  replaying captures through the idempotent `ProcessPaymentCapturedAction`.
+- [x] Split bill: `SplitBillCalculator` (equal remainder-safe / custom / by-item all validated to
+  sum to the total); partial captures leave the invoice `PendingPayment`, the covering one settles.
+- [x] Reopen flow: `ReopenBillAction` discards the unpaid invoice and **releases its number back to
+  the sequence** (gapless preserved) — refuses if paid, if money was collected, or if a later bill
+  already took the next number. The abandoned gateway order expires; the next bill mints a fresh one.
 
 **UI & Styling (daisyUI)**
 - Guest pay screen: total `stat`, **UPI intent buttons above the card sheet** (GPay/PhonePe/Paytm),
@@ -799,8 +805,8 @@ UI) remain. Branch: `phase-7-payments`.
 - [x] Pest: invalid HMAC → 400, nothing persisted. `PaymentWebhookTest`
 - [x] Pest: cash-vs-online race → one winner; loser refunded; invoice paid exactly once. `PaymentWebhookTest`
 - [x] Pest: `PaymentSucceeded` closes the session and frees the table. `PaymentWebhookTest`
-- [ ] Pest: split payments sum to the invoice total; partial payment leaves `pending_payment`. *(Slice 2)*
-- [ ] Pest: reconciliation recovers a payment whose webhook never arrived. *(Slice 2)*
+- [x] Pest: split payments sum to the invoice total; partial payment leaves `pending_payment`. `SplitBillTest`
+- [x] Pest: reconciliation recovers a payment whose webhook never arrived. `ReconcilePaymentsTest`
 - [ ] Manual (gateway test mode): UPI success · card failure · replay · race — per guide Round 7.
 - [ ] Manual: checkout opens **< 300ms**; paid → all screens **< 1s** (spec §9).
 
