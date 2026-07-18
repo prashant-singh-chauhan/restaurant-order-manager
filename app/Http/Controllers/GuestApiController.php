@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\PlaceOrderRoundAction;
+use App\Http\Resources\OrderResource;
+use App\Http\Resources\TableSessionResource;
+use App\Models\TableSession;
+use App\Services\MenuService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+/**
+ * Guest API v1 (spec §7). Every action operates on the cookie-resolved session
+ * only — there is no session id in any route, so a guest can only ever touch
+ * their own tab.
+ */
+class GuestApiController extends Controller
+{
+    public function __construct(private readonly MenuService $menu) {}
+
+    /**
+     * The cached menu read model for the session's restaurant.
+     */
+    public function menu(Request $request): JsonResponse
+    {
+        $session = $this->resolveSession($request);
+
+        return response()->json(
+            $this->menu->forRestaurant($session->restaurant, $request->query('locale'))
+        );
+    }
+
+    /**
+     * The session with its rounds and live totals.
+     */
+    public function session(Request $request): TableSessionResource
+    {
+        $session = $this->resolveSession($request);
+        $session->load('table', 'restaurant', 'orders.items');
+
+        return new TableSessionResource($session);
+    }
+
+    /**
+     * @return AnonymousResourceCollection<int, OrderResource>
+     */
+    public function rounds(Request $request): AnonymousResourceCollection
+    {
+        $session = $this->resolveSession($request);
+
+        return OrderResource::collection(
+            $session->orders()->with('items')->orderBy('round_no')->get()
+        );
+    }
+
+    /**
+     * Place an order round into the tab (re-order into the same session).
+     */
+    public function placeRound(Request $request, PlaceOrderRoundAction $action): OrderResource
+    {
+        $session = $this->resolveSession($request);
+
+        abort_unless($session->isOpen(), 422, 'This tab is no longer open for orders.');
+
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.item_uuid' => ['required', 'uuid'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
+            'items.*.variant_id' => ['nullable', 'integer'],
+            'items.*.addon_ids' => ['nullable', 'array'],
+            'items.*.addon_ids.*' => ['integer'],
+            'items.*.notes' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $idempotencyKey = $request->header('Idempotency-Key') ?? $request->input('idempotency_key');
+        abort_unless(is_string($idempotencyKey) && $idempotencyKey !== '', 422, 'Missing Idempotency-Key.');
+
+        $order = $action->handle(
+            $session,
+            $validated['items'],
+            $idempotencyKey,
+            notes: $validated['notes'] ?? null,
+        );
+
+        return new OrderResource($order);
+    }
+
+    private function resolveSession(Request $request): TableSession
+    {
+        $session = $request->attributes->get('guestSession');
+
+        abort_unless($session instanceof TableSession, 401);
+
+        return $session;
+    }
+}

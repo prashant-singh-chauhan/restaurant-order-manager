@@ -51,5 +51,13 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(5)->by('pin:'.$request->input('restaurant').':'.$request->input('pin')),
             ];
         });
+
+        // Guest order rounds: 10/hour per session (spec §7). Keyed by the
+        // cookie-resolved session so one table can't flood the kitchen.
+        RateLimiter::for('guest-orders', function (Request $request) {
+            $session = $request->attributes->get('guestSession');
+
+            return Limit::perHour(10)->by('session:'.($session?->id ?? $request->ip()));
+        });
     }
 }

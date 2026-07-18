@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Concerns\BelongsToRestaurant;
 use App\Concerns\HasPublicUuid;
+use App\Enums\OrderItemStatus;
+use App\Enums\OrderStatus;
 use App\Enums\SessionStatus;
 use Database\Factories\TableSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -36,6 +38,56 @@ class TableSession extends Model
     public function isOpen(): bool
     {
         return $this->status === SessionStatus::Open;
+    }
+
+    /**
+     * THE totals engine (guide Round 8): the single source feeding the guest tab,
+     * the reception board, and the invoice PDF. Three implementations would
+     * disagree; one cannot. All arithmetic is bcmath decimal strings — never
+     * float. Rejected rounds and voided items are excluded. Tax is layered in by
+     * Phase 6's TaxCalculator; it is 0 here.
+     *
+     * @return array{subtotal: string, service_charge: string, tax: string, total: string}
+     */
+    public function computeTotals(): array
+    {
+        $this->loadMissing('orders.items', 'restaurant');
+
+        $subtotal = '0';
+
+        foreach ($this->orders as $order) {
+            if ($order->status === OrderStatus::Rejected) {
+                continue;
+            }
+
+            foreach ($order->items as $item) {
+                if ($item->status === OrderItemStatus::Voided) {
+                    continue;
+                }
+
+                $addons = collect($item->addons ?? [])->reduce(
+                    fn (string $carry, array $addon): string => bcadd(
+                        $carry,
+                        bcmul((string) $addon['price'], (string) ($addon['qty'] ?? 1), 2),
+                        2,
+                    ),
+                    '0',
+                );
+
+                $lineUnit = bcadd((string) $item->unit_price, $addons, 2);
+                $subtotal = bcadd($subtotal, bcmul($lineUnit, (string) $item->qty, 2), 2);
+            }
+        }
+
+        $serviceChargePct = (string) ($this->restaurant->service_charge_pct ?? '0');
+        $serviceCharge = bcdiv(bcmul($subtotal, $serviceChargePct, 4), '100', 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'service_charge' => $serviceCharge,
+            'tax' => '0.00', // Phase 6 TaxCalculator layers CGST/SGST in here
+            'total' => bcadd($subtotal, $serviceCharge, 2),
+        ];
     }
 
     /**

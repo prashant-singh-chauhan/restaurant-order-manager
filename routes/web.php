@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GuestApiController;
 use App\Http\Controllers\GuestSessionController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TableQrController;
@@ -25,6 +26,16 @@ Route::middleware('guest.session')->group(function () {
     Route::post('/g/join/{table}', [GuestSessionController::class, 'storeJoin'])
         ->middleware('throttle:10,1')
         ->name('guest.join.store');
+
+    // Guest API v1 — cookie-resolved session only, no session id in any route.
+    Route::prefix('api/guest')->group(function () {
+        Route::get('/menu', [GuestApiController::class, 'menu'])->name('guest.api.menu');
+        Route::get('/session', [GuestApiController::class, 'session'])->name('guest.api.session');
+        Route::get('/session/rounds', [GuestApiController::class, 'rounds'])->name('guest.api.rounds');
+        Route::post('/session/rounds', [GuestApiController::class, 'placeRound'])
+            ->middleware('throttle:guest-orders')
+            ->name('guest.api.rounds.store');
+    });
 });
 
 // Guest auth surfaces. Middleware lives on the routes (Laravel 13 removed the
