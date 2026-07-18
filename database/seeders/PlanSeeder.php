@@ -19,7 +19,7 @@ class PlanSeeder extends Seeder
                 'name' => 'Starter',
                 'slug' => 'starter',
                 'price_monthly' => 0,
-                'limits' => ['tables' => 10, 'outlets' => 1, 'staff' => 3, 'ai_credits' => 0, 'whatsapp' => 0],
+                'limits' => ['tables' => 10, 'outlets' => 1, 'staff' => 4, 'ai_credits' => 0, 'whatsapp' => 0],
                 'features' => ['kds' => false, 'loyalty' => false, 'ai' => false],
             ],
             [

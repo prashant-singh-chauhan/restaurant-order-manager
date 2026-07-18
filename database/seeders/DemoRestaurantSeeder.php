@@ -34,33 +34,33 @@ class DemoRestaurantSeeder extends Seeder
         // Platform super admin — no restaurant.
         User::factory()->role('super-admin')->create([
             'name' => 'Platform Admin',
-            'email' => 'admin@dinesync.test',
+            'email' => 'admin@dinesync.com',
         ]);
 
         // Password-login staff; managers also carry a PIN for void/discount overrides.
         User::factory()->forRestaurant($restaurant)->role('owner')->withPin('9999')->create([
             'name' => 'Demo Owner',
-            'email' => 'owner@dinesync.test',
+            'email' => 'owner@dinesync.com',
             'outlet_id' => $outlet->id,
         ]);
 
         User::factory()->forRestaurant($restaurant)->role('receptionist')->withPin('8888')->create([
             'name' => 'Demo Receptionist',
-            'email' => 'reception@dinesync.test',
+            'email' => 'reception@dinesync.com',
             'outlet_id' => $outlet->id,
         ]);
 
         // PIN-login staff.
         User::factory()->forRestaurant($restaurant)->role('waiter')->withPin('1111')->create([
             'name' => 'Demo Waiter',
-            'email' => 'waiter@dinesync.test',
+            'email' => 'waiter@dinesync.com',
             'outlet_id' => $outlet->id,
             'zone' => 'A',
         ]);
 
         User::factory()->forRestaurant($restaurant)->role('kitchen')->withPin('2222')->create([
             'name' => 'Demo Kitchen',
-            'email' => 'kitchen@dinesync.test',
+            'email' => 'kitchen@dinesync.com',
             'outlet_id' => $outlet->id,
         ]);
     }

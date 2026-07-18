@@ -10,7 +10,7 @@ use Illuminate\Database\Seeder;
 class TableSeeder extends Seeder
 {
     /**
-     * 12 tables across two zones for the demo outlet.
+     * Demo tables across two zones (Ground, Rooftop) for the demo outlet.
      */
     public function run(): void
     {
@@ -20,7 +20,7 @@ class TableSeeder extends Seeder
             return;
         }
 
-        $zones = ['Ground' => 8, 'Rooftop' => 4];
+        $zones = ['Ground' => 10, 'Rooftop' => 6];
         $number = 1;
 
         foreach ($zones as $zone => $count) {
@@ -30,7 +30,7 @@ class TableSeeder extends Seeder
                     'outlet_id' => $outlet->id,
                     'name' => 'T-'.str_pad((string) $number, 2, '0', STR_PAD_LEFT),
                     'zone' => $zone,
-                    'seats' => $zone === 'Rooftop' ? 6 : 4,
+                    'seats' => $count,
                     'status' => TableStatus::Free,
                     'sort_order' => $number,
                 ]);
