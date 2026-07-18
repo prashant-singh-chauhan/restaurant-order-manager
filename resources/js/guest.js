@@ -1,0 +1,151 @@
+import Alpine from 'alpinejs';
+
+/**
+ * The guest ordering PWA. A thin Alpine client over the tested guest API
+ * (Slice 2): it fetches the menu + session, builds a client-side cart, and
+ * places order rounds. All prices shown are advisory — the server re-prices
+ * every round authoritatively.
+ */
+Alpine.data('guestMenu', () => ({
+    loading: true,
+    placing: false,
+    menu: null,
+    session: null,
+    activeCategory: null,
+    search: '',
+    vegOnly: false,
+    cart: [],
+    // item sheet
+    sheetItem: null,
+    sheetVariantId: null,
+    sheetAddonIds: [],
+    sheetQty: 1,
+    sheetNotes: '',
+    showCart: false,
+
+    async init() {
+        await Promise.all([this.loadMenu(), this.loadSession()]);
+        this.loading = false;
+    },
+
+    async loadMenu() {
+        const res = await fetch('/api/guest/menu', {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        this.menu = await res.json();
+        this.activeCategory = this.menu.categories?.[0]?.uuid ?? null;
+    },
+
+    async loadSession() {
+        const res = await fetch('/api/guest/session', {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        this.session = (await res.json()).data;
+    },
+
+    get categories() {
+        return this.menu?.categories ?? [];
+    },
+
+    get visibleItems() {
+        const category = this.categories.find((c) => c.uuid === this.activeCategory);
+        let items = category?.items ?? [];
+        if (this.vegOnly) {
+            items = items.filter((i) => i.veg);
+        }
+        const query = this.search.trim().toLowerCase();
+        if (query) {
+            items = items.filter((i) => (i.name || '').toLowerCase().includes(query));
+        }
+        return items;
+    },
+
+    get cartCount() {
+        return this.cart.reduce((n, line) => n + line.qty, 0);
+    },
+
+    get cartTotal() {
+        return this.cart.reduce((total, line) => total + this.linePrice(line), 0).toFixed(2);
+    },
+
+    linePrice(line) {
+        const variant = line.item.variants.find((v) => v.id === line.variantId);
+        const base = parseFloat(variant ? variant.price : line.item.price);
+        const addons = (line.addonIds || []).reduce((sum, id) => {
+            const addon = line.item.addons.find((a) => a.id === id);
+            return sum + (addon ? parseFloat(addon.price) : 0);
+        }, 0);
+        return (base + addons) * line.qty;
+    },
+
+    openSheet(item) {
+        this.sheetItem = item;
+        this.sheetVariantId = item.variants?.[0]?.id ?? null;
+        this.sheetAddonIds = [];
+        this.sheetQty = 1;
+        this.sheetNotes = '';
+    },
+
+    closeSheet() {
+        this.sheetItem = null;
+    },
+
+    addToCart() {
+        this.cart.push({
+            item: this.sheetItem,
+            variantId: this.sheetVariantId,
+            addonIds: [...this.sheetAddonIds],
+            qty: this.sheetQty,
+            notes: this.sheetNotes,
+        });
+        this.closeSheet();
+    },
+
+    removeLine(index) {
+        this.cart.splice(index, 1);
+    },
+
+    async placeOrder() {
+        if (! this.cart.length || this.placing) {
+            return;
+        }
+        this.placing = true;
+
+        const payload = {
+            items: this.cart.map((line) => ({
+                item_uuid: line.item.uuid,
+                qty: line.qty,
+                variant_id: line.variantId,
+                addon_ids: line.addonIds,
+                notes: line.notes || null,
+            })),
+        };
+
+        try {
+            const res = await fetch('/api/guest/session/rounds', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Idempotency-Key': crypto.randomUUID(),
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload),
+            });
+
+            if (res.ok) {
+                this.cart = [];
+                this.showCart = false;
+                await this.loadSession();
+            }
+        } finally {
+            this.placing = false;
+        }
+    },
+}));
+
+window.Alpine = Alpine;
+Alpine.start();

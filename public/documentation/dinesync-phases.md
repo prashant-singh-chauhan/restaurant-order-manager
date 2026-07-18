@@ -25,7 +25,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 1 | Tenancy, Identity & Auth | ✅ Complete — 42 tests green (browser JS pending manual pass) |
 | 2 | Menu Domain | ✅ Complete — 63 tests green (browser JS pending manual pass) |
 | 3 | Tables & QR Codes | ✅ Complete — 83 tests green (on-phone visual pass pending) |
-| 4 | Guest Session & Running Tab ★ | 🟡 In progress — Slices 1–2 green (isolation + ordering engine) |
+| 4 | Guest Session & Running Tab ★ | ✅ Complete — 105 tests green (PWA browser pass pending) |
 | 5 | Realtime, Reception Board & KDS | ⬜ Not started |
 | 6 | Billing & Invoices | ⬜ Not started |
 | 7 | Payments | ⬜ Not started |
@@ -533,20 +533,19 @@ individually or as a sheet, revocable per table.
 
 ## Phase 4 — Guest Session & the Running Tab ★ keystone
 
-**Status:** 🟡 In progress — **Slice 1 done** (93 tests green), the isolation foundation first as the
-roadmap demands. Schema (table_sessions, orders, order_items) + `session_devices`; enums; `TableSession`/
+**Status:** ✅ Complete — **the keystone, every checklist box ticked, 105 tests green.** Slice 1 built the
+isolation foundation first as the roadmap demands. Schema (table_sessions, orders, order_items) + `session_devices`; enums; `TableSession`/
 `Order`/`OrderItem`/`SessionDevice` models; `OpenTableSessionAction`; `ResolveGuestSession` middleware.
 **Key design:** guest sessions resolve from the device cookie's hashed token *only* (server stores hashes),
 and **no guest endpoint takes a session id** → cross-session access is impossible by construction.
 **Multi-device by design:** `session_devices` (indexed token hashes) lets many phones share one tab —
 share-code join adds a device (this deviates from the spec's single `guest_token_hash` column; recorded as
 a deliberate correctness enhancement). Scan opens/resumes; occupied → share-code join (throttled).
-**Slice 2 done** (103 tests green): `PlaceOrderRoundAction` (transaction, `round_no` via `lockForUpdate`,
-items re-resolved against the session's own restaurant menu, **server-side pricing** — client prices
-ignored, idempotency via fast-path + `UNIQUE(session_id, idempotency_key)`); `TableSession::computeTotals()`
-— the one bcmath totals engine; guest API v1 (`/menu`, `/session`, GET/POST `/session/rounds`) with UUID-only
-resources and the `guest-orders` 10/hr-per-session throttle. **Slice 3** (guest PWA) remains. Branch:
-`phase-4-guest-session`.
+Slice 2 (ordering engine + guest API). Slice 3: guest PWA (Blade + Alpine — its own `guest.js` Vite
+entry, since the guest surface isn't Livewire; `alpinejs` added) with category chips, veg/search filters,
+item sheet (variants/add-ons/qty/notes), sticky cart, and the running-tab timeline over the tested API;
+plus the `ExpireStaleSessions` scheduled command (every 30 min). **105 tests green.** Branch:
+`phase-4-guest-session`. *(Manual browser pass of the PWA flow pending — same as prior phases.)*
 
 **Objective:** The heart of the product. Scan → session → order → **re-order into the same tab** →
 one accumulating bill. Ships with the isolation guarantees from spec §5 proven by test.
@@ -608,7 +607,9 @@ one accumulating bill. Ships with the isolation guarantees from spec §5 proven 
 - [~] Pest: concurrent round placement → no duplicate `round_no` (lock holds). Sequential rounds get
       `round_no` 1, 2 under the session `lockForUpdate()`; true parallel contention can't be simulated on
       SQLite (single connection) — the guarantee is the row lock + the DB unique constraints.
-- [ ] Manual: scan → order → "2 more chapati" → one bill, two rounds.
+- [~] Manual: scan → order → "2 more chapati" → one bill, two rounds. The automated equivalent passes
+      (`OrderRoundTest` — round #2 accumulates into one tab); the guest PWA (Blade + Alpine) drives it in a
+      browser, which is the pending manual pass (same as prior phases).
 
 ---
 

@@ -16,7 +16,9 @@
         <title>{{ $title ? $title.' · '.config('app.name') : config('app.name') }}</title>
 
         @fonts
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @vite(['resources/css/app.css', 'resources/js/guest.js'])
+
+        <style>[x-cloak] { display: none !important; }</style>
     </head>
     <body class="min-h-screen bg-base-100 font-sans text-base-content antialiased">
         <div class="mx-auto flex min-h-screen w-full max-w-2xl flex-col">
