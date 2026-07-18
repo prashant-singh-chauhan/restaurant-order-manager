@@ -86,6 +86,7 @@ Route::middleware(['auth', 'active.restaurant'])->group(function () {
 
     Route::view('/onboarding', 'onboarding')->middleware('role:owner')->name('onboarding');
     Route::view('/menu', 'menu')->middleware('role:owner')->name('menu');
+    Route::view('/coupons', 'coupons')->middleware('role:owner')->name('coupons');
 
     Route::middleware('role:owner')->group(function () {
         Route::view('/tables', 'tables')->name('tables');

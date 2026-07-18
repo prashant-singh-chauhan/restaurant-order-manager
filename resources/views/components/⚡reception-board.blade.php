@@ -2,11 +2,13 @@
 
 use App\Actions\AcceptOrderRound;
 use App\Actions\AcknowledgeServiceRequest;
+use App\Actions\ApplyCouponAction;
 use App\Actions\GenerateInvoiceAction;
 use App\Actions\RefundInvoiceAction;
 use App\Actions\RejectOrderRound;
 use App\Actions\RequestBillAction;
 use App\Actions\SettleInvoiceAction;
+use Illuminate\Validation\ValidationException;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMode;
 use App\Enums\ServiceRequestStatus;
@@ -28,6 +30,8 @@ new class extends Component
     public string $refundReason = '';
 
     public string $managerPin = '';
+
+    public string $couponCode = '';
 
     /**
      * Refresh instantly on any reception broadcast (latency); wire:poll is the
@@ -106,6 +110,21 @@ new class extends Component
         return $this->billInvoiceId
             ? Invoice::with('session.table', 'payments')->find($this->billInvoiceId)
             : null;
+    }
+
+    /**
+     * Apply a coupon to the open bill. Every rule is enforced in the action; here
+     * we only surface the reason it was rejected.
+     */
+    public function applyCoupon(ApplyCouponAction $action): void
+    {
+        try {
+            $action->handle(Invoice::findOrFail($this->billInvoiceId), mb_strtoupper(trim($this->couponCode)));
+            $this->couponCode = '';
+            unset($this->billInvoice);
+        } catch (ValidationException $e) {
+            $this->addError('couponCode', $e->errors()['coupon'][0] ?? __('That code is not valid.'));
+        }
     }
 
     public function settle(string $mode, SettleInvoiceAction $settle): void
@@ -220,6 +239,9 @@ new class extends Component
 
                 <div class="mt-4 space-y-1 text-sm">
                     <div class="flex justify-between"><span class="opacity-60">Subtotal</span><span>₹{{ $this->billInvoice->subtotal }}</span></div>
+                    @if ((float) $this->billInvoice->discount > 0)
+                        <div class="flex justify-between text-success"><span class="opacity-80">Discount</span><span>−₹{{ $this->billInvoice->discount }}</span></div>
+                    @endif
                     @if ((float) $this->billInvoice->service_charge > 0)
                         <div class="flex justify-between"><span class="opacity-60">Service charge</span><span>₹{{ $this->billInvoice->service_charge }}</span></div>
                     @endif
@@ -245,6 +267,18 @@ new class extends Component
                             Collected online: ₹{{ $capturedOnline->sum(fn ($p) => (float) $p->amount) }} — the balance settles the rest.
                         </div>
                     @endif
+
+                    {{-- Coupon --}}
+                    @unless ($this->billInvoice->coupon_id)
+                        <div class="mt-4">
+                            <div class="join w-full">
+                                <input type="text" wire:model="couponCode" placeholder="Coupon code" class="input input-bordered join-item flex-1 uppercase">
+                                <button wire:click="applyCoupon" class="btn btn-outline btn-primary join-item">Apply</button>
+                            </div>
+                            @error('couponCode')<div class="mt-1 text-xs text-error">{{ $message }}</div>@enderror
+                        </div>
+                    @endunless
+
                     <div class="mt-4">
                         <div class="mb-2 text-sm opacity-70">Settle with</div>
                         <div class="join w-full">

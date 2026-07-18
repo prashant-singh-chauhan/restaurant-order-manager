@@ -29,7 +29,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
-| 8 | Waiter PWA, Reviews & Coupons | 🟡 In progress — Slices 1–2 green (waiter PWA, verified-visit reviews) |
+| 8 | Waiter PWA, Reviews & Coupons | ✅ Complete — 175 tests green (waiter PWA, reviews, coupons; PWA offline pending manual) |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
 | 10 | Gemini AI Layer | ⬜ Not started |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
@@ -818,14 +818,15 @@ loading/paid/failed states) and the reception **refund** flow (manager-PIN, audi
 
 ## Phase 8 — Waiter PWA, Reviews & Coupons
 
-**Status:** 🟡 In progress — **Slices 1–2 done** (168 tests green). Slice 1: the Waiter PWA (zone
-floor board, seat-a-table, same-session `placed_by=waiter` ordering, mark-served) + installable
-guest PWA (manifest + offline-menu service worker). Slice 2: verified-visit **reviews** —
-token-bound `SubmitReviewAction` (≤48h after close, works on closed sessions), rating
-denormalisation to `menu_items.rating_avg/count` (+ menu cache bust), low-rating routing
-(≤3★ → private + `LowRatingFlagged` reception ping; 4–5★ → Google review link), guest review
-screen, and the dish rating badge on the menu. Slice 3 (coupons) remains.
-Branch: `phase-8-waiter-reviews-coupons`.
+**Status:** ✅ Complete — every automated checklist box green, **175 tests**. Slice 1: the Waiter PWA
+(zone floor board, seat-a-table, same-session `placed_by=waiter` ordering, mark-served) + installable
+guest PWA (manifest + offline-menu service worker). Slice 2: verified-visit **reviews** — token-bound
+`SubmitReviewAction` (≤48h after close), rating denormalisation (+ menu cache bust), low-rating
+routing (≤3★ → private + `LowRatingFlagged` ping; 4–5★ → Google link), review screen, dish rating
+badge. Slice 3: **coupons** — `ApplyCouponAction` (validity, min-order, percent cap, happy-hour,
+usage limit under a row lock, first-visit), owner coupon admin, and coupon entry on the reception
+bill (re-runs the one TaxCalculator engine). Branch: `phase-8-waiter-reviews-coupons`.
+*(PWA install/offline is the remaining manual pass; real PNG icons a small asset drop.)*
 
 **Objective:** Staff-assisted ordering into the same session, verified-visit reviews, and working
 discounts.
@@ -834,9 +835,10 @@ discounts.
 - [x] `reviews` (spec §3.14): session_id (**verified-visit guarantee**), item_id nullable = overall,
   rating, comment, photos JSON, `sentiment` JSON (**created now, Phase 10 populates**), reply,
   is_public.
-- `coupons` (spec §3.16): code `UNIQUE(restaurant_id, code)`, type, value, min_order,
+- [x] `coupons` (spec §3.16): code `UNIQUE(restaurant_id, code)`, type, value, min_order,
   max_discount, validity, happy_hours JSON, usage_limit, used_count, first_visit_only.
-- Backfill `invoices.coupon_id` FK (created nullable in Phase 6).
+- [x] Backfill `invoices.coupon_id` FK (created nullable in Phase 6). *(FK on MariaDB; SQLite tests
+  keep the nullable column without the ALTER it can't perform.)*
 
 **Backend Logic & Architecture**
 - [x] Waiter PWA (Livewire): zone-filtered table list → open session → add round with
@@ -847,7 +849,8 @@ discounts.
 - [x] Rating denormalisation → `menu_items.rating_avg` / `rating_count` (+ menu cache invalidation).
 - [x] **Low-rating routing**: ≤3★ → private (`is_public=false`) + `LowRatingFlagged` reception ping;
   4–5★ → Google Review deep-link (spec §3.8).
-- `ApplyCouponAction` — validity, min order, cap, happy-hour window, usage limit, first-visit.
+- [x] `ApplyCouponAction` — validity, min order, percent cap, happy-hour window, usage limit
+  (incremented under a row lock), first-visit. Re-runs the one `TaxCalculator` engine.
 - [x] PWA: manifest + service worker, offline menu cache (spec §3.11). *(Installable; menu cached
   network-first, build assets cache-first. Real PNG icons are a manual asset drop — an SVG icon ships now.)*
 
@@ -857,8 +860,8 @@ discounts.
   the `photos` column + payload are wired.)*
 - [x] Private feedback (≤3★): apologetic private thank-you — never a public prompt first.
 - [x] Dish leaderboard on the menu: "★ 4.8 · N" badge on each item card (social proof).
-- Coupon admin: `table` + `modal` form, `badge-success`/`badge-error` for active/expired.
-- Coupon entry on the bill: `join` input + Apply `btn`, `alert-success` on discount.
+- [x] Coupon admin (owner): `table` + `modal` form, `badge-success`/`badge-error` for active/off.
+- [x] Coupon entry on the bill: `join` input + Apply `btn` in the reception bill modal, discount line shown.
 
 **Validation / Verification Checklist**
 - [x] Pest: waiter round and guest round land in the **same session** → one bill. `WaiterBoardTest`
@@ -868,8 +871,8 @@ discounts.
 - [x] Pest: review at 47h → accepted; at 49h → rejected. `ReviewTest`
 - [x] Pest: `rating_avg` recalculates correctly across N reviews. `ReviewTest`
 - [x] Pest: 3★ → `is_public = false` + reception notified; 5★ → Google link shown. `ReviewTest`
-- [ ] Pest: coupon below `min_order` → rejected; percent coupon respects `max_discount`;
-      `usage_limit` exhausted → rejected; happy-hour coupon outside window → rejected.
+- [x] Pest: coupon below `min_order` → rejected; percent coupon respects `max_discount`;
+      `usage_limit` exhausted → rejected; happy-hour coupon outside window → rejected. `CouponTest` + `ReceptionCouponTest`
 - [ ] Manual: PWA installs; menu loads offline.
 
 ---
