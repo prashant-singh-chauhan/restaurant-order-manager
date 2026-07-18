@@ -12,6 +12,9 @@
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="theme-color" content="#0b0b0d">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="manifest" href="/manifest.webmanifest">
+        <link rel="apple-touch-icon" href="/icon.svg">
 
         <title>{{ $title ? $title.' · '.config('app.name') : config('app.name') }}</title>
 
@@ -31,5 +34,11 @@
         </div>
 
         <div class="toast toast-top toast-center z-50" id="guest-toasts"></div>
+
+        <script>
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+            }
+        </script>
     </body>
 </html>

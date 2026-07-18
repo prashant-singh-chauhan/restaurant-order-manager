@@ -29,7 +29,7 @@ only when every box in its Validation / Verification Checklist is ticked.
 | 5 | Realtime, Reception Board & KDS | ✅ Complete (core) — 122 tests; boards on poll+Echo (browser pass pending) |
 | 6 | Billing & Invoices | ✅ Complete — 136 tests green (thermal print pending browser pass) |
 | 7 | Payments | ✅ Complete — 158 tests green (guest request-bill, pay screen, reception refund; live gateway pass pending) |
-| 8 | Waiter PWA, Reviews & Coupons | ⬜ Not started |
+| 8 | Waiter PWA, Reviews & Coupons | 🟡 In progress — Slice 1 green (waiter PWA, same-session ordering, offline PWA) |
 | 9 | SaaS Subscriptions & Super Admin | ⬜ Not started |
 | 10 | Gemini AI Layer | ⬜ Not started |
 | 11 | Loyalty, Analytics & Hardening | ⬜ Not started |
@@ -818,7 +818,12 @@ loading/paid/failed states) and the reception **refund** flow (manager-PIN, audi
 
 ## Phase 8 — Waiter PWA, Reviews & Coupons
 
-**Status:** ⬜ Not started
+**Status:** 🟡 In progress — **Slice 1 done** (163 tests green). The Waiter PWA: zone-filtered
+floor board (server-side zone enforcement), seat-a-table (reuses `OpenTableSessionAction`),
+staff-assisted rounds through the **same `PlaceOrderRoundAction`** tagged `placed_by=waiter`
+(one unified bill), mark-served, and service-request acknowledgement. Guest PWA is now
+installable (manifest + service worker with offline menu cache). Slices 2 (reviews) and 3
+(coupons) remain. Branch: `phase-8-waiter-reviews-coupons`.
 
 **Objective:** Staff-assisted ordering into the same session, verified-visit reviews, and working
 discounts.
@@ -832,16 +837,17 @@ discounts.
 - Backfill `invoices.coupon_id` FK (created nullable in Phase 6).
 
 **Backend Logic & Architecture**
-- Waiter PWA (Livewire): zone-filtered table list → open session → add round with
-  `placed_by_type = 'waiter'` + `placed_by_user_id`. **Reuses `PlaceOrderRoundAction`** — one
+- [x] Waiter PWA (Livewire): zone-filtered table list → open session → add round with
+  `placed_by_type = 'waiter'` + `placed_by_id`. **Reuses `PlaceOrderRoundAction`** — one
   ordering path for both channels means one unified bill (spec §3.5).
-- Mark items served; acknowledge service requests.
+- [x] Mark items served; acknowledge service requests.
 - `SubmitReviewAction` — token-bound, allowed ≤48h after close (spec §5.6), even on closed sessions.
 - Rating denormalisation → `menu_items.rating_avg` / `rating_count`.
 - **Low-rating routing**: ≤3★ → private feedback flow + reception ping; 4–5★ → Google Review
   deep-link (spec §3.8).
 - `ApplyCouponAction` — validity, min order, cap, happy-hour window, usage limit, first-visit.
-- PWA: manifest + service worker, offline menu cache (spec §3.11).
+- [x] PWA: manifest + service worker, offline menu cache (spec §3.11). *(Installable; menu cached
+  network-first, build assets cache-first. Real PNG icons are a manual asset drop — an SVG icon ships now.)*
 
 **UI & Styling (daisyUI)**
 - Waiter: mobile-first, `card` table tiles by zone, bottom `btm-nav`, oversized touch targets.
@@ -852,9 +858,9 @@ discounts.
 - Coupon entry on the bill: `join` input + Apply `btn`, `alert-success` on discount.
 
 **Validation / Verification Checklist**
-- [ ] Pest: waiter round and guest round land in the **same session** → one bill.
-- [ ] Pest: `placed_by_type` / `placed_by_user_id` recorded correctly per channel.
-- [ ] Pest: waiter of Zone A cannot open a Zone B table (if zone enforcement is on).
+- [x] Pest: waiter round and guest round land in the **same session** → one bill. `WaiterBoardTest`
+- [x] Pest: `placed_by_type` / `placed_by_id` recorded correctly per channel. `WaiterBoardTest`
+- [x] Pest: waiter of Zone A cannot open a Zone B table (zone enforcement is server-side). `WaiterBoardTest`
 - [ ] Pest: review without a valid session token → 403 (no fake reviews).
 - [ ] Pest: review at 47h → accepted; at 49h → rejected.
 - [ ] Pest: `rating_avg` recalculates correctly across N reviews.

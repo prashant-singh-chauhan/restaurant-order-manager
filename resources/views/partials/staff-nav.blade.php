@@ -36,7 +36,11 @@
 @endrole
 
 @role('waiter')
-    <li><a class="pointer-events-none opacity-50">My zone <span class="badge badge-ghost badge-sm">Phase 8</span></a></li>
+    <li>
+        <a href="{{ route('dashboard.waiter') }}" @class(['active' => request()->routeIs('dashboard.waiter')])>
+            My floor
+        </a>
+    </li>
 @endrole
 
 @role('super-admin')
