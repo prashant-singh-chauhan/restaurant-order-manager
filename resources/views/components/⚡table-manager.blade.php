@@ -180,9 +180,16 @@ new class extends Component
         <div class="modal modal-open">
             <div class="modal-box text-center">
                 <h3 class="mb-3 font-medium">{{ $this->previewTable->name }}</h3>
-                <div class="mx-auto w-56">{!! $this->previewSvg !!}</div>
-                <p class="mt-3 break-all text-xs opacity-60">{{ $this->previewTable->qrUrl() }}</p>
+                <a href="{{ $this->previewTable->qrUrl() }}" target="_blank" rel="noopener"
+                    class="mx-auto block w-56 transition hover:opacity-80" title="Open this table's guest page in a new tab">
+                    {!! $this->previewSvg !!}
+                </a>
+                <a href="{{ $this->previewTable->qrUrl() }}" target="_blank" rel="noopener"
+                    class="mt-3 block break-all text-xs text-primary underline underline-offset-2">
+                    {{ $this->previewTable->qrUrl() }}
+                </a>
                 <div class="modal-action">
+                    <a href="{{ $this->previewTable->qrUrl() }}" target="_blank" rel="noopener" class="btn btn-outline btn-primary btn-sm">Open table ↗</a>
                     <button wire:click="$set('previewTableId', null)" class="btn btn-ghost">Close</button>
                 </div>
             </div>
