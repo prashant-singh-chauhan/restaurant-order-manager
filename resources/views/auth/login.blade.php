@@ -49,6 +49,10 @@
             <a href="{{ route('pin.login') }}" class="btn btn-outline btn-sm">
                 Sign in with a PIN
             </a>
+
+            <p class="text-center text-sm opacity-60">
+                New here? <a href="{{ route('register') }}" class="link link-primary">Register your restaurant</a>
+            </p>
         </div>
     </div>
 </x-layouts.auth>

@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\CreateTenant;
 use App\Enums\SubscriptionStatus;
+use App\Models\ActivityLog;
 use App\Models\Plan;
 use App\Models\Restaurant;
 use Livewire\Attributes\Computed;
@@ -8,6 +10,18 @@ use Livewire\Component;
 
 new class extends Component
 {
+    public bool $showCreate = false;
+
+    public string $newRestaurantName = '';
+
+    public string $newOwnerName = '';
+
+    public string $newOwnerEmail = '';
+
+    public string $newOwnerPassword = '';
+
+    public ?int $newPlanId = null;
+
     /**
      * Guard the whole console — only a super admin may operate it.
      */
@@ -53,6 +67,40 @@ new class extends Component
         ];
     }
 
+    public function createTenant(CreateTenant $action): void
+    {
+        abort_unless(auth()->user()?->hasRole('super-admin') === true, 403);
+
+        $validated = $this->validate([
+            'newRestaurantName' => ['required', 'string', 'max:120'],
+            'newOwnerName' => ['required', 'string', 'max:120'],
+            'newOwnerEmail' => ['required', 'email', 'unique:users,email'],
+            'newOwnerPassword' => ['required', 'string', 'min:8'],
+            'newPlanId' => ['nullable', 'integer', 'exists:plans,id'],
+        ]);
+
+        [$restaurant] = $action->handle(
+            restaurantName: $validated['newRestaurantName'],
+            ownerName: $validated['newOwnerName'],
+            ownerEmail: $validated['newOwnerEmail'],
+            ownerPassword: $validated['newOwnerPassword'],
+            planId: $validated['newPlanId'] ?? null,
+        );
+
+        ActivityLog::create([
+            'restaurant_id' => $restaurant->id,
+            'user_id' => auth()->id(),
+            'action' => 'tenant.created',
+            'subject_type' => $restaurant->getMorphClass(),
+            'subject_id' => $restaurant->id,
+            'properties' => ['name' => $restaurant->name],
+            'ip_address' => request()->ip(),
+        ]);
+
+        $this->reset('showCreate', 'newRestaurantName', 'newOwnerName', 'newOwnerEmail', 'newOwnerPassword', 'newPlanId');
+        unset($this->tenants);
+    }
+
     public function overridePlan(int $restaurantId, int $planId): void
     {
         abort_unless(auth()->user()?->hasRole('super-admin') === true, 403);
@@ -72,6 +120,11 @@ new class extends Component
 }; ?>
 
 <div class="flex flex-col gap-6">
+    <div class="flex items-center justify-between">
+        <h2 class="font-display text-xl">Tenants</h2>
+        <button wire:click="$set('showCreate', true)" class="btn btn-primary btn-sm">Add tenant</button>
+    </div>
+
     {{-- MRR / churn stats --}}
     <div class="stats stats-vertical w-full shadow sm:stats-horizontal">
         <div class="stat">
@@ -145,4 +198,50 @@ new class extends Component
             </tbody>
         </table>
     </div>
+
+    {{-- Add tenant --}}
+    @if ($showCreate)
+        <div class="modal modal-open">
+            <div class="modal-box">
+                <h3 class="font-display text-lg">Add tenant</h3>
+
+                <div class="mt-4 grid grid-cols-2 gap-3">
+                    <label class="col-span-2 block">
+                        <span class="mb-1 block text-sm opacity-70">Restaurant name</span>
+                        <input type="text" wire:model="newRestaurantName" class="input input-bordered w-full">
+                        @error('newRestaurantName')<span class="text-xs text-error">{{ $message }}</span>@enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-1 block text-sm opacity-70">Owner name</span>
+                        <input type="text" wire:model="newOwnerName" class="input input-bordered w-full">
+                        @error('newOwnerName')<span class="text-xs text-error">{{ $message }}</span>@enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-1 block text-sm opacity-70">Plan</span>
+                        <select wire:model="newPlanId" class="select select-bordered w-full">
+                            <option value="">Starter (default)</option>
+                            @foreach ($this->plans as $plan)
+                                <option value="{{ $plan->id }}">{{ $plan->name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="mb-1 block text-sm opacity-70">Owner email</span>
+                        <input type="email" wire:model="newOwnerEmail" class="input input-bordered w-full">
+                        @error('newOwnerEmail')<span class="text-xs text-error">{{ $message }}</span>@enderror
+                    </label>
+                    <label class="block">
+                        <span class="mb-1 block text-sm opacity-70">Owner password</span>
+                        <input type="text" wire:model="newOwnerPassword" class="input input-bordered w-full">
+                        @error('newOwnerPassword')<span class="text-xs text-error">{{ $message }}</span>@enderror
+                    </label>
+                </div>
+
+                <div class="modal-action">
+                    <button wire:click="createTenant" class="btn btn-primary btn-sm">Create tenant</button>
+                    <button wire:click="$set('showCreate', false)" class="btn btn-ghost btn-sm">Cancel</button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

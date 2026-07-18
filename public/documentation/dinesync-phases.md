@@ -912,8 +912,10 @@ and **subdomain routing** (`{slug}.dinesync.app` → tenant, unknown/suspended �
 - [x] Feature flags: `$restaurant->hasFeature('kds')` guarding routes (`feature:` middleware) + channels.
 - [x] `past_due` → soft-lock, `canceled` → read-only, enforced at the action layer + a billing
   funnel. *(Trial fields exist; dunning emails ride with the gateway integration.)*
-- [x] Super admin: tenant list, **impersonation** (audited), plan override, suspend/restore,
-  MRR/active/churn dashboard. *(Announcement broadcasts deferred.)*
+- [x] Super admin: tenant list, **add tenant** (audited), **impersonation** (audited), plan override,
+  suspend/restore, MRR/active/churn dashboard. *(Announcement broadcasts deferred.)*
+- [x] Tenant onboarding: shared `CreateTenant` action (restaurant + first outlet + owner) behind both
+  the console's Add-tenant and a **public /register** self-serve signup (14-day trial).
 - [x] Subdomain routing `{slug}.dinesync.app` → tenant (unknown/suspended → 404). *(Enterprise
   custom-domain mapping deferred.)*
 

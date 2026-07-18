@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PinLoginController;
+use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuestApiController;
@@ -80,6 +81,10 @@ Route::middleware('guest')->group(function () {
 
     Route::get('/pin', [PinLoginController::class, 'showPinForm'])->name('pin.login');
     Route::post('/pin', [PinLoginController::class, 'pinLogin'])->middleware('throttle:pin-login');
+
+    // Public self-serve restaurant signup (14-day trial).
+    Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
+    Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:6,1');
 });
 
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
