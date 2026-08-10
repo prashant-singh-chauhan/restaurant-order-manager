@@ -366,7 +366,7 @@ new class extends Component
                                 @foreach ($category->items as $item)
                                     <tr wire:key="item-{{ $item->id }}">
                                         <td>
-                                            <span @class(['inline-block size-2 rounded-full', 'bg-success' => $item->veg_flag, 'bg-error' => ! $item->veg_flag])></span>
+                                            <span @class(['inline-block size-2 rounded-full mr-2', 'bg-success' => $item->veg_flag, 'bg-error' => ! $item->veg_flag])></span>
                                             {{ $item->translate('name') }}
                                         </td>
                                         <td class="text-right">₹{{ $item->priceFor() }}</td>
@@ -396,8 +396,8 @@ new class extends Component
                                                     </ul>
                                                 </div>
 
-                                                <button wire:click="editItem({{ $item->id }})" class="btn btn-ghost btn-xs">Edit</button>
-                                                <button wire:click="deleteItem({{ $item->id }})" class="btn btn-ghost btn-xs text-error">✕</button>
+                                                <button wire:click="editItem({{ $item->id }})" class="btn btn-primary btn-xs">Edit</button>
+                                                <button wire:click="deleteItem({{ $item->id }})" class="btn btn-xs btn-error">✕</button>
                                             </div>
                                         </td>
                                     </tr>

@@ -77,7 +77,15 @@ class GuestPrivacyService
 
             foreach ($sessions as $session) {
                 // Scrub free-text/photos on reviews (keep the rating — it's anonymous aggregate).
-                $session->reviews()->update(['comment' => null, 'photos' => null]);
+                // `sentiment` and `reply` are AI-derived from the comment and can quote or
+                // paraphrase it, so they have to go with it.
+                $session->reviews()->update([
+                    'comment' => null,
+                    'photos' => null,
+                    'sentiment' => null,
+                    'reply' => null,
+                    'replied_at' => null,
+                ]);
                 // Sever the phone from the visit; the invoice it points to is untouched.
                 $session->update(['guest_phone' => null]);
             }
